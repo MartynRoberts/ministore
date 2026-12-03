@@ -57,8 +57,8 @@ export default function ProductCard({
       </Link>
       <div className="mt-4 flex gap-2">
         <Button className="flex-1" onClick={() => onAddToBasket(product.id, getVariants(product)[0].id)}>Add to basket</Button>
-        <Button variant="secondary" size="icon" onClick={() => onToggleFav(product.id)} aria-label={isFav ? "Remove from favourites" : "Add to favourites"}>
-          <HeartIcon filled={isFav} className={`h-6 w-6 ${isFav ? "text-danger" : "text-text-muted"}`} />
+        <Button variant="secondary" size="icon" className="group/favourite" onClick={() => onToggleFav(product.id)} aria-label={isFav ? "Remove from favourites" : "Add to favourites"}>
+          <HeartIcon filled={isFav} className={`h-6 w-6 ${isFav ? "text-danger" : "text-text-muted group-hover/favourite:fill-current group-hover/favourite:text-on-primary"}`} />
         </Button>
       </div>
     </Card>

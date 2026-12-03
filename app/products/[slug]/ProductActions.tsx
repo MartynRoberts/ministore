@@ -68,9 +68,9 @@ export default function ProductActions({
           disabled={pending}
           onClick={() => toggleFav(productId)}
           aria-label={isFav ? "Remove from favourites" : "Add to favourites"}
-          className="mb-8 h-14 w-14"
+          className="group/favourite mb-8 h-14 w-14"
         >
-          <HeartIcon filled={isFav} className={`h-7 w-7 ${isFav ? "text-danger" : "text-text-muted"}`} />
+          <HeartIcon filled={isFav} className={`h-7 w-7 ${isFav ? "text-danger" : "text-text-muted group-hover/favourite:fill-current group-hover/favourite:text-on-primary"}`} />
 
           <span className="sr-only">
             {isFav ? "Remove from favourites" : "Add to favourites"}
