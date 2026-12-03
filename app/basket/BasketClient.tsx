@@ -15,7 +15,7 @@ import type { Product } from "@/types";
 import Image from "next/image";
 
 export default function BasketClient({ recommendations }: { recommendations: Product[] }) {
-  const { basket, favs, setQty, setDelivery, addToBasket, toggleFav, pending } = useShop();
+  const { basket, favourites, setQty, setDelivery, addToBasket, toggleFavourite, pending } = useShop();
   const money = (value: number) => formatMoney(value, basket.currency);
   return <PageContainer>
     <div className="mb-8 flex items-center gap-3">
@@ -39,7 +39,7 @@ export default function BasketClient({ recommendations }: { recommendations: Pro
           <div><h2 id="basket-recommendations-heading" className="text-2xl font-bold">You might also like</h2><p className="mt-1 text-text-muted">Popular picks from Mini Store</p></div>
         </div>
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          {recommendations.map((product, index) => <ProductCard key={product.id} product={product} preloadImage={index === 0} isFav={favs.includes(product.id)} onToggleFav={toggleFav} onAddToBasket={addToBasket} />)}
+          {recommendations.map((product, index) => <ProductCard key={product.id} product={product} preloadImage={index === 0} isFavourite={favourites.includes(product.id)} onToggleFavourite={toggleFavourite} onAddToBasket={addToBasket} />)}
         </div>
       </section>}
     </> : <>

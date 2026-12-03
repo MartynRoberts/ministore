@@ -156,8 +156,7 @@ export default function ProductInformation({
           </p>
           <ProductActions
             key={product.id}
-            productId={product.id}
-            category={product.category}
+            product={{ id: product.id, category: product.category, title: product.title, image: product.image, price: product.price }}
             available={(product.stock ?? 1) > 0}
           />
           <div className="grid gap-3 sm:grid-cols-3 lg:grid-cols-1 xl:grid-cols-3">

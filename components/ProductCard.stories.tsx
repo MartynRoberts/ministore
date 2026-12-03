@@ -17,8 +17,8 @@ const meta = {
   tags: ['ai-generated'],
   args: {
     product,
-    isFav: false,
-    onToggleFav: fn(),
+    isFavourite: false,
+    onToggleFavourite: fn(),
     onAddToBasket: fn(),
   },
   decorators: [(Story) => <div className="w-80"><Story /></div>],
@@ -30,9 +30,9 @@ type Story = StoryObj<typeof meta>
 export const Default: Story = {
   play: async ({ args, canvas, userEvent }) => {
     await userEvent.click(canvas.getByRole('button', { name: 'Add to basket' }))
-    await expect(args.onAddToBasket).toHaveBeenCalledWith(product.id, 'dummyjson-7-standard')
+    await expect(args.onAddToBasket).toHaveBeenCalledWith(args.product, 'dummyjson-7-standard')
   },
 }
 
-export const Favourite: Story = { args: { isFav: true } }
+export const Favourite: Story = { args: { isFavourite: true } }
 export const PreloadedImage: Story = { args: { preloadImage: true, headingLevel: 2 } }
