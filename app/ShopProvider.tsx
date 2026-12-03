@@ -1,13 +1,13 @@
 "use client";
 
-import React, { createContext, useContext, useRef, useState, useTransition } from "react";
+import React, { createContext, useContext, useOptimistic, useRef, useState, useTransition } from "react";
 import * as actions from "@/app/actions/shop";
-import type { DeliveryMethod, ShopSession } from "@/lib/basket";
+import { MAX_QUANTITY, quoteLine, summariseBasket, type BasketProduct, type DeliveryMethod, type QuotedLine, type ShopSession } from "@/lib/basket";
 import { trackEvent, type AnalyticsData } from "@/lib/analytics";
 
 type ShopContextValue = ShopSession & {
-  addToBasket: (id: number, variantId?: string) => void;
-  toggleFav: (id: number) => void;
+  addToBasket: (product: BasketProduct, variantId: string) => void;
+  toggleFavourite: (id: number) => void;
   setQty: (variantId: string, quantity: number) => void;
   setDelivery: (method: DeliveryMethod) => void;
   clearFavourites: () => void;
@@ -15,18 +15,30 @@ type ShopContextValue = ShopSession & {
   error: string | null;
 };
 const ShopContext = createContext<ShopContextValue | null>(null);
+type SessionUpdate = (session: ShopSession) => ShopSession;
+
+function replaceBasketLine(session: ShopSession, variantId: string, line?: QuotedLine): ShopSession {
+  const { lines, deliveryMethod } = session.basket;
+  const index = lines.findIndex(item => item.variantId === variantId);
+  const updated = [...lines];
+  if (index >= 0) updated.splice(index, 1, ...(line ? [line] : []));
+  else if (line) updated.push(line);
+  return { ...session, basket: summariseBasket(updated, deliveryMethod) };
+}
 
 export function ShopProvider({ initialSession, children }: { initialSession: ShopSession; children: React.ReactNode }) {
   const [state, setState] = useState({ initialSession, session: initialSession });
   if (state.initialSession !== initialSession) setState({ initialSession, session: initialSession });
+  const [session, updateOptimistically] = useOptimistic(state.session, (current, update: SessionUpdate) => update(current));
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
   const busy = useRef(false);
-  const run = (action: () => Promise<ShopSession>, fallbackMessage: string, analytics?: { name: string; data?: AnalyticsData }) => {
+  const run = (action: () => Promise<ShopSession>, fallbackMessage: string, analytics?: { name: string; data?: AnalyticsData }, optimisticUpdate?: SessionUpdate) => {
     if (busy.current) return;
     busy.current = true;
     setError(null);
     startTransition(async () => {
+      if (optimisticUpdate) updateOptimistically(optimisticUpdate);
       try {
         const session = await action();
         setState(previous => ({ ...previous, session }));
@@ -42,12 +54,42 @@ export function ShopProvider({ initialSession, children }: { initialSession: Sho
     });
   };
   const value: ShopContextValue = {
-    ...state.session, pending, error,
-    addToBasket: (id, variantId = `dummyjson-${id}-standard`) => run(() => actions.addToBasket(id, variantId), "We could not add this product. Please try again.", { name: "basket_add", data: { product_id: id, variant: variantId } }),
-    toggleFav: id => run(() => actions.toggleFav(id), "We could not update your favourites. Please try again.", { name: state.session.favs.includes(id) ? "favourite_remove" : "favourite_add", data: { product_id: id } }),
-    setQty: (variantId, quantity) => run(() => actions.setBasketQty(variantId, quantity), "We could not update this quantity. Please try again.", { name: quantity === 0 ? "basket_remove" : "basket_quantity", data: { variant: variantId, quantity } }),
+    ...session, pending, error,
+    addToBasket: (product, variantId) => {
+      const existing = session.basket.lines.find(line => line.variantId === variantId);
+      const quantity = (existing?.quantity ?? 0) + 1;
+      const line = quoteLine({ productId: product.id, variantId, quantity }, product);
+      const canPreview = line.available && quantity <= MAX_QUANTITY && (existing || session.basket.lines.length < 100);
+      run(
+        () => actions.addToBasket(product.id, variantId),
+        "We could not add this product. Please try again.",
+        { name: "basket_add", data: { product_id: product.id, variant: variantId } },
+        canPreview ? current => replaceBasketLine(current, variantId, line) : undefined,
+      );
+    },
+    toggleFavourite: id => {
+      const removing = session.favourites.includes(id);
+      run(
+        () => actions.toggleFavourite(id),
+        "We could not update your favourites. Please try again.",
+        { name: removing ? "favourite_remove" : "favourite_add", data: { product_id: id } },
+        current => ({
+          ...current,
+          favourites: removing ? current.favourites.filter(favouriteId => favouriteId !== id) : current.favourites.includes(id) ? current.favourites : [...current.favourites, id],
+        }),
+      );
+    },
+    setQty: (variantId, quantity) => {
+      const line = session.basket.lines.find(item => item.variantId === variantId);
+      run(
+        () => actions.setBasketQty(variantId, quantity),
+        "We could not update this quantity. Please try again.",
+        { name: quantity === 0 ? "basket_remove" : "basket_quantity", data: { variant: variantId, quantity } },
+        line ? current => replaceBasketLine(current, variantId, quantity ? { ...line, quantity, total: line.unitPrice * quantity } : undefined) : undefined,
+      );
+    },
     setDelivery: method => run(() => actions.setDelivery(method), "We could not update your delivery method. Please try again.", { name: "delivery_select", data: { method } }),
-    clearFavourites: () => run(actions.clearFavourites, "We could not clear your favourites. Please try again.", { name: "favourites_clear" }),
+    clearFavourites: () => run(actions.clearFavourites, "We could not clear your favourites. Please try again.", { name: "favourites_clear" }, current => ({ ...current, favourites: [] })),
   };
   return <ShopContext.Provider value={value}>
     {error && <div role="alert" className="fixed bottom-4 left-1/2 z-[100] flex w-[calc(100%-2rem)] max-w-lg -translate-x-1/2 items-start gap-3 rounded-lg border border-danger bg-surface p-4 text-danger shadow-card">

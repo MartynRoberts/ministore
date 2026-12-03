@@ -18,8 +18,8 @@ const raw = snapshot.products[0];
 function api(fetch) {
   return load('lib/api.ts', { '@/data/products.json': snapshot, './products': adapter }, fetch).api;
 }
-test('normalizes the full snapshot and maps thumbnail to image', () => {
-  const products = adapter.normalizeProducts(snapshot);
+test('normalises the full snapshot and maps thumbnail to image', () => {
+  const products = adapter.normaliseProducts(snapshot);
   assert.equal(products.length, snapshot.total);
   assert.ok(products.length > 30);
   assert.equal(products[0].image, raw.thumbnail);
@@ -29,12 +29,12 @@ test('normalizes the full snapshot and maps thumbnail to image', () => {
   assert.equal(new Set(products.map(p => p.id)).size, products.length);
 });
 test('uses gallery fallback and defaults optional description', () => {
-  const product = adapter.normalizeProduct({ ...raw, thumbnail: null, images: ['gallery.jpg'], description: null });
+  const product = adapter.normaliseProduct({ ...raw, thumbnail: null, images: ['gallery.jpg'], description: null });
   assert.equal(product.image, 'gallery.jpg');
   assert.equal(product.description, '');
 });
-test('normalizes rich product detail fields without leaking reviewer email', () => {
-  const product = adapter.normalizeProduct({ ...raw, discountPercentage: 10, rating: 4.5, stock: 5, tags: ['beauty'], brand: 'Essence', sku: 'SKU1', weight: 2,
+test('normalises rich product detail fields without leaking reviewer email', () => {
+  const product = adapter.normaliseProduct({ ...raw, discountPercentage: 10, rating: 4.5, stock: 5, tags: ['beauty'], brand: 'Essence', sku: 'SKU1', weight: 2,
     dimensions: { width: 1, height: 2, depth: 3 }, warrantyInformation: '1 month warranty', shippingInformation: 'Ships tomorrow', availabilityStatus: 'Low Stock',
     reviews: [{ rating: 5, comment: 'Great', date: '2024-01-01', reviewerName: 'Alex', reviewerEmail: 'private@example.com' }], returnPolicy: '30 days', minimumOrderQuantity: 2,
     meta: { barcode: '123', updatedAt: '2024-01-01', qrCode: 'qr.png' } });
@@ -46,9 +46,9 @@ test('normalizes rich product detail fields without leaking reviewer email', () 
 });
 test('rejects malformed products and envelopes', () => {
   for (const value of [null, {}, { ...raw, price: '10' }, { ...raw, id: -1 }, { ...raw, thumbnail: null, images: [] }]) {
-    assert.throws(() => adapter.normalizeProduct(value));
+    assert.throws(() => adapter.normaliseProduct(value));
   }
-  assert.throws(() => adapter.normalizeProducts([]));
+  assert.throws(() => adapter.normaliseProducts([]));
 });
 test('list requests all products and detail uses the same model', async () => {
   const urls = [];
@@ -105,7 +105,7 @@ test('sorting is global and deterministic across pages', () => {
   assert.equal(result.totalPages, 2);
   assert.deepEqual(ids(catalogue.queryCatalogue(fixture, query('sort=high-low'))), [4, 1, 2, 3]);
 });
-test('invalid pagination is normalized, large sizes are bounded, and empty pages are safe', () => {
+test('invalid pagination is normalised, large sizes are bounded, and empty pages are safe', () => {
   const parsed = query('page=1.5&pageSize=999&sort=invalid');
   assert.equal(parsed.page, 1);
   assert.equal(parsed.pageSize, 48);
@@ -130,7 +130,7 @@ test('search supports existing URLs, multiple terms, and title-first relevance',
   assert.deepEqual(ids(catalogue.queryCatalogue(fixture, query('q=blue'))), [1, 3, 4]);
   assert.equal(query('q=' + 'a'.repeat(300)).search.length, 200);
 });
-test('catalogue search includes normalized tags and brands', () => {
+test('catalogue search includes normalised tags and brands', () => {
   const rich = [
     { ...fixture[0], brand: 'Acme', tags: ['summer', 'lightweight'] },
     { ...fixture[1], brand: 'Other', tags: ['winter'] },
@@ -140,7 +140,7 @@ test('catalogue search includes normalized tags and brands', () => {
 });
 
 const recommendation = load('lib/recommendations.ts');
-test('recommendations prioritize shared tags, then category, brand, availability and rating', () => {
+test('recommendations prioritise shared tags, then category, brand, availability and rating', () => {
   const source = { ...fixture[0], brand: 'Acme', tags: ['summer', 'cotton'], rating: 4, stock: 5 };
   const candidates = [
     { ...fixture[1], category: 'other', tags: ['summer'], rating: 1, stock: 0 },

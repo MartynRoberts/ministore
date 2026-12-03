@@ -14,7 +14,7 @@ function optionalText(value: unknown) {
 }
 
 /** Translate provider payloads into the stable model used by the shop. */
-export function normalizeProduct(value: unknown): Product {
+export function normaliseProduct(value: unknown): Product {
   if (!isRecord(value)) throw new Error("Invalid product");
   const image = isText(value.thumbnail)
     ? value.thumbnail
@@ -63,9 +63,9 @@ export function normalizeProduct(value: unknown): Product {
   };
 }
 
-export function normalizeProducts(value: unknown): Product[] {
+export function normaliseProducts(value: unknown): Product[] {
   if (!isRecord(value) || !Array.isArray(value.products)) {
     throw new Error("Invalid product catalogue");
   }
-  return value.products.map(normalizeProduct);
+  return value.products.map(normaliseProduct);
 }

@@ -5,8 +5,9 @@ export type BasketLine = { productId: number; variantId: string; quantity: numbe
 export type DeliveryMethod = "standard" | "premium" | "next-day";
 export type StoredShop = { lines: BasketLine[]; favs: number[]; delivery: DeliveryMethod };
 export type QuotedLine = BasketLine & { title: string; image: string; variantLabel: string; unitPrice: number; total: number; available: boolean };
+export type BasketProduct = Pick<Product, "id" | "category" | "title" | "image" | "price">;
 export type BasketQuote = { lines: QuotedLine[]; currency: "GBP"; subtotal: number; delivery: number; total: number; count: number; canCheckout: boolean; deliveryMethod: DeliveryMethod };
-export type ShopSession = { basket: BasketQuote; favs: number[] };
+export type ShopSession = { basket: BasketQuote; favourites: number[] };
 export const emptyShop = (): StoredShop => ({ lines: [], favs: [], delivery: "standard" });
 export const MAX_QUANTITY = 99;
 
@@ -35,14 +36,16 @@ export function updateLine(shop: StoredShop, product: Product, variantId: string
     shop.lines.push({ productId: product.id, variantId, quantity: nextQuantity });
   }
 }
-export function quoteBasket(shop: StoredShop, products: Product[]): BasketQuote {
-  const lines = shop.lines.map(line => {
-    const product = products.find(product => product.id === line.productId);
-    const variant = product && getVariants(product).find(variant => variant.id === line.variantId);
-    const unitPrice = product ? Math.round(product.price * 100) : 0;
-    return { ...line, title: product?.title ?? "Unavailable product", image: product?.image ?? "", variantLabel: variant?.label ?? "Unavailable option", unitPrice, total: unitPrice * line.quantity, available: Boolean(product && variant) };
-  });
+export function quoteLine(line: BasketLine, product?: BasketProduct): QuotedLine {
+  const variant = product && getVariants(product).find(variant => variant.id === line.variantId);
+  const unitPrice = product ? Math.round(product.price * 100) : 0;
+  return { ...line, title: product?.title ?? "Unavailable product", image: product?.image ?? "", variantLabel: variant?.label ?? "Unavailable option", unitPrice, total: unitPrice * line.quantity, available: Boolean(product && variant) };
+}
+export function summariseBasket(lines: QuotedLine[], deliveryMethod: DeliveryMethod): BasketQuote {
   const subtotal = lines.reduce((sum, line) => sum + line.total, 0);
-  const delivery = !lines.length ? 0 : shop.delivery === "standard" ? (subtotal >= 10000 ? 0 : 350) : shop.delivery === "premium" ? 450 : 500;
-  return { lines, currency: "GBP", subtotal, delivery, total: subtotal + delivery, count: lines.reduce((sum, line) => sum + line.quantity, 0), canCheckout: lines.length > 0 && lines.every(line => line.available), deliveryMethod: shop.delivery };
+  const delivery = !lines.length ? 0 : deliveryMethod === "standard" ? (subtotal >= 10000 ? 0 : 350) : deliveryMethod === "premium" ? 450 : 500;
+  return { lines, currency: "GBP", subtotal, delivery, total: subtotal + delivery, count: lines.reduce((sum, line) => sum + line.quantity, 0), canCheckout: lines.length > 0 && lines.every(line => line.available), deliveryMethod };
+}
+export function quoteBasket(shop: StoredShop, products: Product[]): BasketQuote {
+  return summariseBasket(shop.lines.map(line => quoteLine(line, products.find(product => product.id === line.productId))), shop.delivery);
 }

@@ -9,11 +9,11 @@ const session = {
     canCheckout: false,
     deliveryMethod: 'standard' as const,
   },
-  favs: [],
+  favourites: [],
 }
 
 export async function addToBasket() { return session }
-export async function toggleFav() { return session }
+export async function toggleFavourite() { return session }
 export async function setBasketQty() { return session }
 export async function setDelivery() { return session }
 export async function clearFavourites() { return session }

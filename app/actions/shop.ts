@@ -20,7 +20,7 @@ async function sessionId(create = false) {
 }
 async function present(shop: StoredShop): Promise<ShopSession> {
   const products = shop.lines.length ? await api.getProducts() : [];
-  return { basket: quoteBasket(shop, products), favs: shop.favs };
+  return { basket: quoteBasket(shop, products), favourites: shop.favs };
 }
 export async function getShopSession(): Promise<ShopSession> {
   const id = await sessionId();
@@ -57,7 +57,7 @@ export async function setDelivery(method: DeliveryMethod) {
   if (!["standard", "premium", "next-day"].includes(method)) throw new Error("Invalid delivery option.");
   return mutate(shop => { shop.delivery = method; });
 }
-export async function toggleFav(productId: number) {
+export async function toggleFavourite(productId: number) {
   validateProductId(productId);
   return mutate(shop => {
     if (shop.favs.includes(productId)) shop.favs = shop.favs.filter(id => id !== productId);

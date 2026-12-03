@@ -6,7 +6,7 @@ export type CatalogueQuery = {
   sort: string;
   page: number;
   pageSize: number;
-  favsOnly: boolean;
+  favouritesOnly: boolean;
 };
 export type CatalogueResult = {
   items: Product[];
@@ -29,17 +29,17 @@ export function parseCatalogueQuery(params: URLSearchParams): CatalogueQuery {
     sort: sorts.has(sort) ? sort : "relevance",
     page: integer("page", 1, 1000000),
     pageSize: integer("pageSize", 24, 48),
-    favsOnly: params.get("favs") === "true",
+    favouritesOnly: params.get("favs") === "true",
   };
 }
 
 /** Category counts reflect search/favourites, before the selected category. */
 export function queryCatalogue(products: Product[], query: CatalogueQuery, favourites: number[] = []): CatalogueResult {
   const terms = query.search.toLowerCase().split(/\s+/).filter(Boolean);
-  const favs = new Set(favourites);
+  const favouriteIds = new Set(favourites);
   const matching = products.filter(product => {
     const text = `${product.title} ${product.description} ${product.category} ${product.brand ?? ""} ${(product.tags ?? []).join(" ")}`.toLowerCase();
-    return terms.every(term => text.includes(term)) && (!query.favsOnly || favs.has(product.id));
+    return terms.every(term => text.includes(term)) && (!query.favouritesOnly || favouriteIds.has(product.id));
   });
   const counts = new Map<string, number>();
   for (const product of matching) counts.set(product.category, (counts.get(product.category) ?? 0) + 1);

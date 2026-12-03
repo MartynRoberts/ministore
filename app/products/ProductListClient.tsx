@@ -17,9 +17,9 @@ type Props = {
 };
 
 export default function ProductListClient({ result, query }: Props) {
-  const { favs, addToBasket, toggleFav } = useShop();
+  const { favourites, addToBasket, toggleFavourite } = useShop();
 
-  const { search, category, sort, favsOnly } = query;
+  const { search, category, sort, favouritesOnly } = query;
   const { items: pagedResults, page: clampedPage, totalPages, total: resultsCount } = result;
   const { updateParam, pending } = useProductFilters();
 
@@ -68,9 +68,9 @@ export default function ProductListClient({ result, query }: Props) {
         </div>
       </fieldset>
       {pagedResults.length === 0 &&
-        (favsOnly ? (
+        (favouritesOnly ? (
           <p>
-            {favs.length === 0
+            {favourites.length === 0
               ? "You have not set any products as favourites yet."
               : "No favourites match your filters."}
           </p>
@@ -93,8 +93,8 @@ export default function ProductListClient({ result, query }: Props) {
               product={p}
               preloadImage={index === 0}
               headingLevel={2}
-              isFav={favs.includes(p.id)}
-              onToggleFav={toggleFav}
+              isFavourite={favourites.includes(p.id)}
+              onToggleFavourite={toggleFavourite}
               onAddToBasket={addToBasket}
             />
           ))}

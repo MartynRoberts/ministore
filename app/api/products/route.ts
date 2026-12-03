@@ -5,7 +5,7 @@ import { getShopSession } from "@/app/actions/shop";
 export async function GET(request: Request) {
   const query = parseCatalogueQuery(new URL(request.url).searchParams);
   try {
-    const favourites = query.favsOnly ? (await getShopSession()).favs : [];
+    const favourites = query.favouritesOnly ? (await getShopSession()).favourites : [];
     const result = await searchCatalogue(query, favourites);
     return Response.json(result, { headers: { "Cache-Control": "private, no-store" } });
   } catch {
