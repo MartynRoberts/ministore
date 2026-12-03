@@ -4,24 +4,24 @@ import { formatGBP } from "../utils/money";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Layout";
 import { HeartIcon } from "@/components/ui/HeartIcon";
-import { getVariants } from "@/lib/basket";
+import { getVariants, type BasketProduct } from "@/lib/basket";
 import Image from "next/image";
 
 type Props = {
   product: Product;
-  isFav: boolean;
+  isFavourite: boolean;
   preloadImage?: boolean;
   headingLevel?: 2 | 3;
-  onToggleFav: (id: number) => void;
-  onAddToBasket: (id: number, variantId?: string) => void;
+  onToggleFavourite: (id: number) => void;
+  onAddToBasket: (product: BasketProduct, variantId: string) => void;
 };
 
 export default function ProductCard({
   product,
-  isFav,
+  isFavourite,
   preloadImage = false,
   headingLevel = 3,
-  onToggleFav,
+  onToggleFavourite,
   onAddToBasket,
 }: Props) {
   const detailImage = product.images?.[0];
@@ -56,9 +56,9 @@ export default function ProductCard({
         <p className="font-bold">{formatGBP(product.price)}</p>
       </Link>
       <div className="mt-4 flex gap-2">
-        <Button className="flex-1" onClick={() => onAddToBasket(product.id, getVariants(product)[0].id)}>Add to basket</Button>
-        <Button variant="secondary" size="icon" onClick={() => onToggleFav(product.id)} aria-label={isFav ? "Remove from favourites" : "Add to favourites"}>
-          <HeartIcon filled={isFav} className={`h-6 w-6 ${isFav ? "text-danger" : "text-text-muted"}`} />
+        <Button className="flex-1" onClick={() => onAddToBasket(product, getVariants(product)[0].id)}>Add to basket</Button>
+        <Button variant="secondary" size="icon" onClick={() => onToggleFavourite(product.id)} aria-label={isFavourite ? "Remove from favourites" : "Add to favourites"}>
+          <HeartIcon filled={isFavourite} className={`h-6 w-6 ${isFavourite ? "text-danger" : "text-text-muted"}`} />
         </Button>
       </div>
     </Card>

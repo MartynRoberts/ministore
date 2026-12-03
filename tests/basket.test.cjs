@@ -116,8 +116,8 @@ test('server actions issue opaque cookies and calculate authoritative session re
     await assert.rejects(actions.addToBasket(2, 'dummyjson-2-standard'));
     await assert.rejects(actions.setDelivery('free-standard'));
     assert.equal((await actions.getShopSession()).basket.count, 2);
-    await actions.toggleFav(1);
-    assert.equal((await actions.getShopSession()).favs[0], 1);
+    await actions.toggleFavourite(1);
+    assert.equal((await actions.getShopSession()).favourites[0], 1);
     await actions.setBasketQty(variants[0].id, 0);
     assert.equal((await actions.getShopSession()).basket.total, 0);
   } finally { store.close(); }

@@ -15,7 +15,7 @@ const initialSession = {
     canCheckout: false,
     deliveryMethod: 'standard' as const,
   },
-  favs: [],
+  favourites: [],
 }
 
 const preview: Preview = {

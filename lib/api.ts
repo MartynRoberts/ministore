@@ -1,9 +1,9 @@
 import localProducts from "@/data/products.json";
 import type { Product } from "@/types";
-import { normalizeProduct, normalizeProducts } from "./products";
+import { normaliseProduct, normaliseProducts } from "./products";
 
 const BASE_URL = "https://dummyjson.com";
-const fallbackProducts = () => normalizeProducts(localProducts);
+const fallbackProducts = () => normaliseProducts(localProducts);
 
 async function request(path: string): Promise<unknown | null> {
   const response = await fetch(`${BASE_URL}${path}`, {
@@ -19,7 +19,7 @@ export const api = {
   async getProducts(): Promise<Product[]> {
     try {
       // The server catalogue service queries this cached provider feed.
-      return normalizeProducts(await request("/products?limit=0"));
+      return normaliseProducts(await request("/products?limit=0"));
     } catch (error) {
       console.error("Using the offline product catalogue:", error);
       return fallbackProducts();
@@ -30,7 +30,7 @@ export const api = {
     try {
       const data = await request(`/products/${id}`);
       if (data === null) return null;
-      const product = normalizeProduct(data);
+      const product = normaliseProduct(data);
       if (product.id !== id) throw new Error("Product ID does not match request");
       return product;
     } catch (error) {

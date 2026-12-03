@@ -39,7 +39,7 @@ export default async function ProductListPage({ searchParams }: {
     if (value !== undefined) params.set(key, Array.isArray(value) ? value[0] : value);
   }
   const query = parseCatalogueQuery(params);
-  const favourites = query.favsOnly ? (await getShopSession()).favs : [];
+  const favourites = query.favouritesOnly ? (await getShopSession()).favourites : [];
   const result = await searchCatalogue(query, favourites);
   return <ProductListClient result={result} query={query} />;
 }

@@ -1,4 +1,4 @@
-import { normalizeProduct } from "./products";
+import { normaliseProduct } from "./products";
 import type { CheckoutProduct } from "./checkout";
 
 /** Checkout must never authorise an order from a stale/offline catalogue. */
@@ -8,7 +8,7 @@ export async function getCheckoutProducts(): Promise<CheckoutProduct[]> {
   const data: unknown = await response.json();
   if (!data || typeof data !== "object" || !("products" in data) || !Array.isArray(data.products)) throw new Error("Invalid catalogue");
   return data.products.map((value: unknown) => {
-    const product = normalizeProduct(value);
+    const product = normaliseProduct(value);
     const stock = (value as Record<string, unknown>).stock;
     if (typeof stock !== "number" || !Number.isSafeInteger(stock) || stock < 0) throw new Error("Invalid stock");
     return { ...product, stock };

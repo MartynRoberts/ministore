@@ -1,18 +1,18 @@
 import type { Product } from "@/types";
 
-function normalizedTags(product: Product) {
+function normalisedTags(product: Product) {
   return new Set((product.tags ?? []).map(tag => tag.trim().toLowerCase()).filter(Boolean));
 }
 
-/** Rank related products using normalized catalogue data with deterministic ties. */
+/** Rank related products using normalised catalogue data with deterministic ties. */
 export function rankRecommendations(product: Product, catalogue: Product[], limit = 6): Product[] {
-  const sourceTags = normalizedTags(product);
+  const sourceTags = normalisedTags(product);
   const sourceBrand = product.brand?.trim().toLowerCase();
 
   return catalogue
     .filter(candidate => candidate.id !== product.id)
     .map(candidate => {
-      const sharedTags = [...normalizedTags(candidate)].filter(tag => sourceTags.has(tag)).length;
+      const sharedTags = [...normalisedTags(candidate)].filter(tag => sourceTags.has(tag)).length;
       const sameCategory = candidate.category === product.category;
       const sameBrand = Boolean(sourceBrand && candidate.brand?.trim().toLowerCase() === sourceBrand);
       const available = candidate.stock === undefined || candidate.stock > 0;
