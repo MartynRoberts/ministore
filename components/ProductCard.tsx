@@ -56,9 +56,25 @@ export default function ProductCard({
         <p className="font-bold">{formatGBP(product.price)}</p>
       </Link>
       <div className="mt-4 flex gap-2">
-        <Button className="flex-1" onClick={() => onAddToBasket(product, getVariants(product)[0].id)}>Add to basket</Button>
-        <Button variant="secondary" size="icon" onClick={() => onToggleFavourite(product.id)} aria-label={isFavourite ? "Remove from favourites" : "Add to favourites"}>
-          <HeartIcon filled={isFavourite} className={`h-6 w-6 ${isFavourite ? "text-danger" : "text-text-muted"}`} />
+        <Button
+          className="flex-1"
+          onClick={() => onAddToBasket(product, getVariants(product)[0].id)}
+        >
+          Add to basket
+        </Button>
+        <Button
+          variant="secondary"
+          size="icon"
+          className="group/favourite"
+          onClick={() => onToggleFavourite(product.id)}
+          aria-label={
+            isFavourite ? "Remove from favourites" : "Add to favourites"
+          }
+        >
+          <HeartIcon
+            filled={isFavourite}
+            className={`h-6 w-6 ${isFavourite ? "text-danger" : "text-text-muted group-hover/favourite:fill-current group-hover/favourite:text-on-primary"}`}
+          />
         </Button>
       </div>
     </Card>

@@ -65,10 +65,15 @@ export default function ProductActions({
           size="icon"
           disabled={pending}
           onClick={() => toggleFavourite(product.id)}
-          aria-label={isFavourite ? "Remove from favourites" : "Add to favourites"}
-          className="mb-8 h-14 w-14"
+          aria-label={
+            isFavourite ? "Remove from favourites" : "Add to favourites"
+          }
+          className="group/favourite mb-8 h-14 w-14"
         >
-          <HeartIcon filled={isFavourite} className={`h-7 w-7 ${isFavourite ? "text-danger" : "text-text-muted"}`} />
+          <HeartIcon
+            filled={isFavourite}
+            className={`h-7 w-7 ${isFavourite ? "text-danger" : "text-text-muted group-hover/favourite:fill-current group-hover/favourite:text-on-primary"}`}
+          />
 
           <span className="sr-only">
             {isFavourite ? "Remove from favourites" : "Add to favourites"}
