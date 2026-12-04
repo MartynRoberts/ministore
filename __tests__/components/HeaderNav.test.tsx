@@ -2,8 +2,9 @@ import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import HeaderNav from "@/app/HeaderNav";
 
+const mockOpenBasketDrawer = jest.fn();
 jest.mock("@/app/ShopProvider", () => ({
-  useShop: () => ({ basket: { count: 3 } }),
+  useShop: () => ({ basket: { count: 3 }, openBasketDrawer: mockOpenBasketDrawer }),
 }));
 
 describe("HeaderNav", () => {
@@ -11,7 +12,10 @@ describe("HeaderNav", () => {
     const user = userEvent.setup();
     render(<HeaderNav />);
 
-    expect(screen.getByRole("link", { name: "Basket (3)" })).toHaveAttribute("href", "/basket");
+    const basketButton = screen.getByRole("button", { name: "Basket (3)" });
+    expect(basketButton).toHaveAttribute("aria-haspopup", "dialog");
+    await user.click(basketButton);
+    expect(mockOpenBasketDrawer).toHaveBeenCalledTimes(1);
     await user.click(screen.getByRole("button", { name: "Open menu" }));
     expect(screen.getByRole("button", { name: "Close menu" })).toHaveAttribute("aria-expanded", "true");
     expect(screen.getByRole("button", { name: "Shop" })).toBeInTheDocument();

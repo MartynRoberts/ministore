@@ -2,7 +2,11 @@ import type { Product } from "@/types";
 
 export type Variant = { id: string; label: string };
 export type BasketLine = { productId: number; variantId: string; quantity: number };
-export type DeliveryMethod = "standard" | "premium" | "next-day";
+export const DELIVERY_METHODS = ["standard", "premium", "next-day"] as const;
+export type DeliveryMethod = typeof DELIVERY_METHODS[number];
+export function isDeliveryMethod(value: unknown): value is DeliveryMethod {
+  return DELIVERY_METHODS.some(method => method === value);
+}
 export type StoredShop = { lines: BasketLine[]; favs: number[]; delivery: DeliveryMethod };
 export type QuotedLine = BasketLine & { title: string; image: string; variantLabel: string; unitPrice: number; total: number; available: boolean };
 export type BasketProduct = Pick<Product, "id" | "category" | "title" | "image" | "price">;

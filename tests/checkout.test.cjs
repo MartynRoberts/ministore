@@ -72,6 +72,20 @@ test('approved checkout atomically saves an order and clears the basket; retries
     assert.equal(store.getOrder('bob', order.id), null);
   } finally { store.close(); }
 });
+test('checkout validates the selected delivery method and saves its calculated charge', async () => {
+  const { store } = setup();
+  try {
+    const submission = form();
+    submission.set('deliveryMethod', 'free-standard');
+    assert.match((await actions(store).placeOrder({}, submission)).error, /delivery option/);
+    submission.set('deliveryMethod', 'next-day');
+    await assert.rejects(actions(store).placeOrder({}, submission), /REDIRECT:\/orders\//);
+    const order = store.orderForCheckout('alice', 'checkout-1');
+    assert.equal(order.quote.deliveryMethod, 'next-day');
+    assert.equal(order.quote.delivery, 500);
+    assert.equal(order.quote.total, 4500);
+  } finally { store.close(); }
+});
 test('decline releases stock and a new checkout can succeed', async () => {
   const { store } = setup();
   try {

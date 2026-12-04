@@ -73,11 +73,14 @@ export async function setDelivery(method: DeliveryMethod) {
   if (!["standard", "premium", "next-day"].includes(method)) throw new Error("Invalid delivery option.");
   return mutate(shop => { shop.delivery = method; });
 }
-export async function toggleFavourite(productId: number) {
+export async function toggleFavourite(productId: number, selected?: boolean) {
   validateProductId(productId);
+  if (selected !== undefined && typeof selected !== "boolean") throw new Error("Invalid favourite selection.");
   return mutate(shop => {
-    if (shop.favs.includes(productId)) shop.favs = shop.favs.filter(id => id !== productId);
-    else {
+    const exists = shop.favs.includes(productId);
+    const shouldSave = selected ?? !exists;
+    if (!shouldSave) shop.favs = shop.favs.filter(id => id !== productId);
+    else if (!exists) {
       if (shop.favs.length >= 500) throw new Error("You have reached the favourites limit.");
       shop.favs.push(productId);
     }

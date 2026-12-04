@@ -2,24 +2,28 @@
 
 import React, { createContext, useCallback, useContext, useOptimistic, useRef, useState, useTransition } from "react";
 import * as actions from "@/app/actions/shop";
-import { MAX_QUANTITY, quoteLine, summariseBasket, type BasketProduct, type DeliveryMethod, type QuotedLine, type ShopSession } from "@/lib/basket";
+import { MAX_QUANTITY, quoteLine, summariseBasket, type BasketProduct, type QuotedLine, type ShopSession } from "@/lib/basket";
 import { trackEvent, type AnalyticsData } from "@/lib/analytics";
+import FavouriteToast from "@/components/FavouriteToast";
 
-type BasketConfirmation = { line: QuotedLine; recommendations: BasketProduct[] };
+type BasketDrawerView =
+  | { mode: "basket" }
+  | { mode: "confirmation"; line: QuotedLine; recommendations: BasketProduct[] };
 
 type ShopContextValue = ShopSession & {
   addToBasket: (product: BasketProduct, variantId: string) => Promise<boolean>;
-  basketConfirmation: BasketConfirmation | null;
-  dismissBasketConfirmation: () => void;
-  toggleFavourite: (id: number) => void;
+  basketDrawer: BasketDrawerView | null;
+  openBasketDrawer: () => void;
+  dismissBasketDrawer: () => void;
+  toggleFavourite: (id: number, title?: string) => void;
   setQty: (variantId: string, quantity: number) => void;
-  setDelivery: (method: DeliveryMethod) => void;
   clearFavourites: () => void;
   pending: boolean;
   error: string | null;
 };
 const ShopContext = createContext<ShopContextValue | null>(null);
 type SessionUpdate = (session: ShopSession) => ShopSession;
+type FavouriteChange = { id: number; selected: boolean };
 
 function replaceBasketLine(session: ShopSession, variantId: string, line?: QuotedLine): ShopSession {
   const { lines, deliveryMethod } = session.basket;
@@ -34,24 +38,38 @@ export function ShopProvider({ initialSession, children }: { initialSession: Sho
   const [state, setState] = useState({ initialSession, session: initialSession });
   if (state.initialSession !== initialSession) setState({ initialSession, session: initialSession });
   const [session, updateOptimistically] = useOptimistic(state.session, (current, update: SessionUpdate) => update(current));
+  const [favouriteChanges, setFavouriteChanges] = useState<FavouriteChange[]>([]);
+  const favouriteIds = new Set(session.favourites);
+  for (const change of favouriteChanges) {
+    if (change.selected) favouriteIds.add(change.id);
+    else favouriteIds.delete(change.id);
+  }
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
-  const [basketConfirmation, setBasketConfirmation] = useState<BasketConfirmation | null>(null);
-  const dismissBasketConfirmation = useCallback(() => setBasketConfirmation(null), []);
-  const busy = useRef(false);
+  const [favouriteNotice, setFavouriteNotice] = useState<{ id: number; message: string } | null>(null);
+  const noticeId = useRef(0);
+  const [basketDrawer, setBasketDrawer] = useState<BasketDrawerView | null>(null);
+  const openBasketDrawer = () => setBasketDrawer({ mode: "basket" });
+  const dismissBasketDrawer = useCallback(() => setBasketDrawer(null), []);
+  const mutation = useRef<Promise<void> | null>(null);
   const run = <Result extends ShopSession>(
     action: () => Promise<Result>,
     fallbackMessage: string,
     analytics?: { name: string; data?: AnalyticsData },
     optimisticUpdate?: SessionUpdate,
     onSuccess?: (result: Result) => void,
+    queue = false,
   ): Promise<boolean> => {
-    if (busy.current) return Promise.resolve(false);
-    busy.current = true;
+    const previousMutation = mutation.current;
+    if (previousMutation && !queue) return Promise.resolve(false);
+    let complete!: () => void;
+    const currentMutation = new Promise<void>(resolve => { complete = resolve; });
+    mutation.current = currentMutation;
     setError(null);
     return new Promise(resolve => startTransition(async () => {
       if (optimisticUpdate) updateOptimistically(optimisticUpdate);
       try {
+        if (previousMutation) await previousMutation;
         const session = await action();
         setState(previous => ({ ...previous, session }));
         onSuccess?.(session);
@@ -62,14 +80,16 @@ export function ShopProvider({ initialSession, children }: { initialSession: Sho
           ? caught.message
           : fallbackMessage;
         setError(message);
+        setFavouriteNotice(null);
         resolve(false);
       } finally {
-        busy.current = false;
+        if (mutation.current === currentMutation) mutation.current = null;
+        complete();
       }
     }));
   };
   const value: ShopContextValue = {
-    ...session, pending, error, basketConfirmation, dismissBasketConfirmation,
+    ...session, favourites: [...favouriteIds], pending, error, basketDrawer, openBasketDrawer, dismissBasketDrawer,
     addToBasket: (product, variantId) => {
       const existing = session.basket.lines.find(line => line.variantId === variantId);
       const quantity = (existing?.quantity ?? 0) + 1;
@@ -82,21 +102,25 @@ export function ShopProvider({ initialSession, children }: { initialSession: Sho
         canPreview ? current => replaceBasketLine(current, variantId, line) : undefined,
         result => {
           const confirmedLine = result.basket.lines.find(item => item.variantId === variantId);
-          if (confirmedLine) setBasketConfirmation({ line: confirmedLine, recommendations: result.recommendations ?? [] });
+          if (confirmedLine) setBasketDrawer({ mode: "confirmation", line: confirmedLine, recommendations: result.recommendations ?? [] });
         },
       );
     },
-    toggleFavourite: id => {
-      const removing = session.favourites.includes(id);
-      run(
-        () => actions.toggleFavourite(id),
+    toggleFavourite: (id, title) => {
+      const change = { id, selected: !favouriteIds.has(id) };
+      setFavouriteChanges(current => [...current, change]);
+      void run(
+        () => actions.toggleFavourite(id, change.selected),
         "We could not update your favourites. Please try again.",
-        { name: removing ? "favourite_remove" : "favourite_add", data: { product_id: id } },
-        current => ({
-          ...current,
-          favourites: removing ? current.favourites.filter(favouriteId => favouriteId !== id) : current.favourites.includes(id) ? current.favourites : [...current.favourites, id],
-        }),
-      );
+        { name: change.selected ? "favourite_add" : "favourite_remove", data: { product_id: id } },
+        undefined,
+        result => {
+          const added = result.favourites.includes(id);
+          const message = added ? "Added to favourites" : "Removed from favourites";
+          setFavouriteNotice({ id: ++noticeId.current, message: title ? `${title} — ${message.toLowerCase()}` : message });
+        },
+        true,
+      ).then(() => setFavouriteChanges(current => current.filter(item => item !== change)));
     },
     setQty: (variantId, quantity) => {
       const line = session.basket.lines.find(item => item.variantId === variantId);
@@ -107,7 +131,6 @@ export function ShopProvider({ initialSession, children }: { initialSession: Sho
         line ? current => replaceBasketLine(current, variantId, quantity ? { ...line, quantity, total: line.unitPrice * quantity } : undefined) : undefined,
       );
     },
-    setDelivery: method => run(() => actions.setDelivery(method), "We could not update your delivery method. Please try again.", { name: "delivery_select", data: { method } }),
     clearFavourites: () => run(actions.clearFavourites, "We could not clear your favourites. Please try again.", { name: "favourites_clear" }, current => ({ ...current, favourites: [] })),
   };
   return <ShopContext.Provider value={value}>
@@ -119,6 +142,7 @@ export function ShopProvider({ initialSession, children }: { initialSession: Sho
       </button>
     </div>}
     {children}
+    <FavouriteToast notice={favouriteNotice} aboveError={Boolean(error)} />
   </ShopContext.Provider>;
 }
 export function useShop() {
