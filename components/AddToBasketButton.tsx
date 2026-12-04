@@ -31,7 +31,7 @@ export default function AddToBasketButton({ onAdd, available = true, disabled, .
   return (
     <Button {...props} disabled={disabled || !available} aria-disabled={adding || undefined} onClick={add}>
       <span aria-live="polite">
-        {!available ? "Out of stock" : adding ? "Adding…" : added ? <><span aria-hidden="true">✓ </span>Added</> : "Add to basket"}
+        {!available ? "Out of stock" : added ? <><span aria-hidden="true">✓ </span>Added</> : "Add to basket"}
       </span>
     </Button>
   );

@@ -53,7 +53,7 @@ test("shows the added item before confirmation and uses the returned server quot
 
   fireEvent.click(screen.getByRole("button", { name: "Add to basket" }));
   expect(screen.getByText("1 items, 6350 pence")).toBeInTheDocument();
-  expect(screen.getByRole("button", { name: "Adding…" })).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Add to basket" })).toHaveAttribute("aria-disabled", "true");
 
   const confirmed = session(1);
   confirmed.basket = quoteBasket({ ...emptyShop(), lines: confirmed.basket.lines }, [{ ...product, price: 55 }]);
@@ -62,7 +62,7 @@ test("shows the added item before confirmation and uses the returned server quot
   expect(screen.getByRole("button", { name: "Added" })).toBeInTheDocument();
 });
 
-test("opens the drawer only after confirmation and closes it on request", async () => {
+test("opens the drawer immediately and confirms a fast add without showing a loader", async () => {
   const prototype = HTMLDialogElement.prototype;
   Object.defineProperties(prototype, {
     showModal: { configurable: true, value(this: HTMLDialogElement) { this.open = true; } },
@@ -75,7 +75,12 @@ test("opens the drawer only after confirmation and closes it on request", async 
     render(<ShopProvider initialSession={session()}><Controls /><BasketDrawer /></ShopProvider>);
 
     fireEvent.click(screen.getByRole("button", { name: "Add to basket" }));
-    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(screen.getByRole("dialog", { name: "Your basket" })).toBeInTheDocument();
+    expect(screen.getByRole("list", { name: "Basket items" })).toHaveTextContent("Shirt");
+    expect(screen.getByRole("button", { name: "Checkout" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "View basket (1)" })).toBeDisabled();
+    act(() => jest.advanceTimersByTime(100));
+    expect(screen.queryByText("Adding to basket…")).not.toBeInTheDocument();
 
     const recommendation = { ...product, id: 8, title: "Linen shirt" };
     await act(async () => response.resolve({ ...session(1), recommendations: [recommendation] }));
@@ -95,6 +100,48 @@ test("opens the drawer only after confirmation and closes it on request", async 
     expect(screen.getByRole("list", { name: "Basket items" })).toHaveTextContent("Shirt");
     expect(screen.getByText("Delivery calculated at checkout.")).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "Linen shirt" })).not.toBeInTheDocument();
+  } finally {
+    jest.useRealTimers();
+    Reflect.deleteProperty(prototype, "showModal");
+    Reflect.deleteProperty(prototype, "close");
+  }
+});
+
+test("delays the loading message, rolls back a failed add and permits retry or dismissal", async () => {
+  const prototype = HTMLDialogElement.prototype;
+  Object.defineProperties(prototype, {
+    showModal: { configurable: true, value(this: HTMLDialogElement) { this.open = true; } },
+    close: { configurable: true, value(this: HTMLDialogElement) { this.open = false; } },
+  });
+  jest.useFakeTimers();
+  try {
+    type AddResult = Awaited<ReturnType<typeof actions.addToBasket>>;
+    const initial = pendingResponse<AddResult>();
+    const retry = pendingResponse<AddResult>();
+    jest.mocked(actions.addToBasket).mockReturnValueOnce(initial.promise).mockReturnValueOnce(retry.promise);
+    render(<ShopProvider initialSession={session()}><Controls /><BasketDrawer /></ShopProvider>);
+
+    const add = screen.getByRole("button", { name: "Add to basket" });
+    fireEvent.click(add);
+    fireEvent.click(add);
+    expect(actions.addToBasket).toHaveBeenCalledTimes(1);
+    act(() => jest.advanceTimersByTime(249));
+    expect(screen.queryByText("Adding to basket…")).not.toBeInTheDocument();
+    act(() => jest.advanceTimersByTime(1));
+    expect(screen.getByRole("dialog", { name: "Adding to basket…" })).toBeInTheDocument();
+
+    await act(async () => initial.reject(new Error("Could not add this item")));
+    expect(screen.getByRole("alert")).toHaveTextContent("Could not add this item");
+    expect(screen.getByText("0 items, 0 pence")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(actions.addToBasket).toHaveBeenCalledTimes(2);
+    expect(screen.getByText("1 items, 6350 pence")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Close basket drawer" }));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+
+    await act(async () => retry.resolve({ ...session(1), recommendations: [] }));
+    expect(screen.getByText("1 items, 6350 pence")).toBeInTheDocument();
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   } finally {
     jest.useRealTimers();
     Reflect.deleteProperty(prototype, "showModal");
