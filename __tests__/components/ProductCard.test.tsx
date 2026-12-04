@@ -32,11 +32,13 @@ describe("ProductCard", () => {
     await user.click(screen.getByRole("button", { name: "Add to basket" }));
     await user.click(screen.getByRole("button", { name: "Add to favourites" }));
     expect(onAddToBasket).toHaveBeenCalledWith(product, "dummyjson-7-s");
-    expect(onToggleFavourite).toHaveBeenCalledWith(7);
+    expect(onToggleFavourite).toHaveBeenCalledWith(7, "Test product");
   });
 
   test("announces the removal action for an existing favourite", () => {
     render(<ProductCard product={product} isFavourite onToggleFavourite={jest.fn()} onAddToBasket={jest.fn()} />);
-    expect(screen.getByRole("button", { name: "Remove from favourites" })).toBeInTheDocument();
+    const button = screen.getByRole("button", { name: "Remove from favourites" });
+    expect(button).toHaveAttribute("aria-pressed", "true");
+    expect(button).toHaveAttribute("title", "Remove from favourites");
   });
 });

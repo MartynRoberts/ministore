@@ -9,7 +9,7 @@ import { ChevronIcon } from "@/components/ui/ChevronIcon";
 const navLinkStyles = "inline-flex min-h-11 items-center px-1 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus";
 
 export default function HeaderNav() {
-  const { basket } = useShop();
+  const { basket, basketDrawer, openBasketDrawer } = useShop();
   const [menuOpen, setMenuOpen] = useState(false);
   const [mobileLevel, setMobileLevel] = useState<"main" | "departments" | "category">("main");
   const [departmentIndex, setDepartmentIndex] = useState<number | null>(null);
@@ -82,8 +82,8 @@ export default function HeaderNav() {
         </svg>
       </button>
 
-      <Link href="/basket" aria-label={`Basket (${basket.count})`} className="relative col-start-3 row-start-1 inline-flex h-11 w-11 shrink-0 justify-self-end items-center justify-center rounded-sm hover:bg-surface-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus xl:col-auto xl:row-auto">
-        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2" fill="none" className="h-6 w-6 sm:h-7 sm:w-7">
+      <button type="button" aria-label={`Basket (${basket.count})`} aria-haspopup="dialog" aria-controls="basket-drawer" aria-expanded={Boolean(basketDrawer)} onClick={() => { closeMenu(); openBasketDrawer(); }} className="relative col-start-3 row-start-1 inline-flex h-11 w-11 shrink-0 justify-self-end items-center justify-center rounded-sm hover:bg-surface-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus xl:col-auto xl:row-auto">
+        <svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2" fill="none" className="h-6 w-6 sm:h-7 sm:w-7">
           <path d="M3 9h18l-2 10H5L3 9z" />
           <path d="M8 9l4-6 4 6" />
         </svg>
@@ -92,7 +92,7 @@ export default function HeaderNav() {
             {basket.count}
           </span>
         )}
-      </Link>
+      </button>
 
       {menuOpen && (
         <div ref={mobilePanelRef} id="mobile-navigation" className="absolute left-0 right-0 top-full z-50 max-h-[calc(100vh-7rem)] overflow-y-auto border-y border-border bg-surface px-4 py-4 shadow-card xl:hidden">

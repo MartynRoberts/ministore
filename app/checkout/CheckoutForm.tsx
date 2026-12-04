@@ -1,13 +1,15 @@
 "use client";
 
-import { useActionState } from "react";
-import type { ReactNode } from "react";
+import { useActionState, useState } from "react";
 import { placeOrder } from "@/app/actions/checkout";
 import { Button } from "@/components/ui/Button";
 import { Select, TextInput } from "@/components/ui/FormControls";
 import { StatusMessage } from "@/components/ui/Layout";
 import type { CheckoutState, CustomerField } from "@/lib/checkout";
 import { trackEvent } from "@/lib/analytics";
+import { DELIVERY_METHODS, isDeliveryMethod, summariseBasket, type BasketQuote } from "@/lib/basket";
+import { formatMoney } from "@/lib/money";
+import OrderSummary from "@/components/OrderSummary";
 
 function DeliveryField({ name, label, type = "text", autoComplete, minLength, maxLength, inputMode, pattern, help, state }: {
   name: CustomerField;
@@ -59,8 +61,10 @@ function PaymentIcons() {
   );
 }
 
-export default function CheckoutForm({ checkoutId, orderSummary }: { checkoutId: string; orderSummary: ReactNode }) {
+export default function CheckoutForm({ checkoutId, quote }: { checkoutId: string; quote: BasketQuote }) {
   const [state, action, pending] = useActionState(placeOrder, {});
+  const [deliveryMethod, setDeliveryMethod] = useState(quote.deliveryMethod);
+  const deliveryNames = { standard: "Standard", premium: "Premium", "next-day": "Next day" };
   return <form action={action} onSubmit={(event) => {
     const payment = new FormData(event.currentTarget).get("payment");
     trackEvent("order_submit", { payment_outcome: typeof payment === "string" ? payment : "unknown" });
@@ -79,8 +83,21 @@ export default function CheckoutForm({ checkoutId, orderSummary }: { checkoutId:
           <DeliveryField name="city" label="Town or city" autoComplete="address-level2" minLength={2} maxLength={100} state={state} />
           <DeliveryField name="postcode" label="UK postcode" autoComplete="postal-code" minLength={5} maxLength={12} pattern="[A-Za-z]{1,2}[0-9][A-Za-z0-9]? ?[0-9][A-Za-z]{2}" help="For example, SW1A 1AA." state={state} />
         </div>
+        <label htmlFor="deliveryMethod" className="mt-5 block font-medium">Delivery method</label>
+        <Select id="deliveryMethod" name="deliveryMethod" value={deliveryMethod} onChange={event => {
+          const method = event.target.value;
+          if (isDeliveryMethod(method)) {
+            setDeliveryMethod(method);
+            trackEvent("delivery_select", { method });
+          }
+        }} className="mt-1.5 w-full">
+          {DELIVERY_METHODS.map(method => {
+            const { delivery } = summariseBasket(quote.lines, method);
+            return <option key={method} value={method}>{deliveryNames[method]} — {delivery ? formatMoney(delivery, quote.currency) : "Free"}</option>;
+          })}
+        </Select>
       </section>
-      <div className="lg:sticky lg:top-32 lg:col-span-2 lg:col-start-4 lg:row-span-4 lg:row-start-1">{orderSummary}</div>
+      <div className="lg:sticky lg:top-32 lg:col-span-2 lg:col-start-4 lg:row-span-4 lg:row-start-1"><OrderSummary quote={summariseBasket(quote.lines, deliveryMethod)} /></div>
       <section className="grid gap-5 rounded-lg border border-border bg-surface p-4 sm:p-6 lg:col-span-3 lg:col-start-1">
         <h2 className="text-xl font-bold">Demo payment</h2>
         <PaymentIcons />

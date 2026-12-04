@@ -2,10 +2,9 @@
 
 import Link from "next/link";
 import { useShop } from "@/app/ShopProvider";
-import { MAX_QUANTITY, type DeliveryMethod } from "@/lib/basket";
+import { MAX_QUANTITY } from "@/lib/basket";
 import { formatMoney } from "@/lib/money";
 import { Button, buttonStyles } from "@/components/ui/Button";
-import { Select } from "@/components/ui/FormControls";
 import { Card, PageContainer, StatusMessage } from "@/components/ui/Layout";
 import { ChevronIcon } from "@/components/ui/ChevronIcon";
 import { LoadingIndicator } from "@/components/ui/LoadingIndicator";
@@ -15,7 +14,7 @@ import type { Product } from "@/types";
 import Image from "next/image";
 
 export default function BasketClient({ recommendations }: { recommendations: Product[] }) {
-  const { basket, favourites, setQty, setDelivery, addToBasket, toggleFavourite, pending } = useShop();
+  const { basket, favourites, setQty, addToBasket, toggleFavourite, pending } = useShop();
   const money = (value: number) => formatMoney(value, basket.currency);
   return <PageContainer>
     <div className="mb-8 flex items-center gap-3">
@@ -73,14 +72,7 @@ export default function BasketClient({ recommendations }: { recommendations: Pro
       <aside className="rounded-lg border border-border bg-surface p-4">
         <h2 className="mb-4 text-xl font-bold">Order summary</h2>
         <p className="mb-4 flex justify-between"><span>Subtotal</span><span>{money(basket.subtotal)}</span></p>
-        <label htmlFor="delivery" className="mb-2 block">Delivery</label>
-        <Select id="delivery" disabled={pending} value={basket.deliveryMethod} onChange={event => setDelivery(event.target.value as DeliveryMethod)} className="mb-4 w-full">
-          <option value="standard">Standard — {basket.subtotal >= 10000 ? "Free" : money(350)}</option>
-          <option value="premium">Premium — {money(450)}</option>
-          <option value="next-day">Next day — {money(500)}</option>
-        </Select>
-        <p className="mb-4 flex justify-between"><span>Delivery</span><span>{money(basket.delivery)}</span></p>
-        <p className="mb-4 flex justify-between border-t pt-4 font-bold"><span>Total</span><span>{money(basket.total)}</span></p>
+        <p className="mb-4 text-sm text-text-muted">Delivery calculated at checkout.</p>
         <CheckoutButton disabled={!basket.canCheckout || pending} />
       </aside>
     </div></>}

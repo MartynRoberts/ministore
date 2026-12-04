@@ -1,10 +1,9 @@
 import Link from "next/link";
 import type { Product } from "@/types";
 import { formatGBP } from "../utils/money";
-import { Button } from "@/components/ui/Button";
 import AddToBasketButton from "@/components/AddToBasketButton";
+import FavouriteButton from "@/components/FavouriteButton";
 import { Card } from "@/components/ui/Layout";
-import { HeartIcon } from "@/components/ui/HeartIcon";
 import { getVariants, type BasketProduct } from "@/lib/basket";
 import Image from "next/image";
 
@@ -13,7 +12,7 @@ type Props = {
   isFavourite: boolean;
   preloadImage?: boolean;
   headingLevel?: 2 | 3;
-  onToggleFavourite: (id: number) => void;
+  onToggleFavourite: (id: number, title: string) => void;
   onAddToBasket: (product: BasketProduct, variantId: string) => Promise<boolean> | void;
 };
 
@@ -61,20 +60,7 @@ export default function ProductCard({
           className="flex-1"
           onAdd={() => onAddToBasket(product, getVariants(product)[0].id)}
         />
-        <Button
-          variant="secondary"
-          size="icon"
-          className="group/favourite"
-          onClick={() => onToggleFavourite(product.id)}
-          aria-label={
-            isFavourite ? "Remove from favourites" : "Add to favourites"
-          }
-        >
-          <HeartIcon
-            filled={isFavourite}
-            className={`h-6 w-6 ${isFavourite ? "text-danger" : "text-text-muted group-hover/favourite:fill-current group-hover/favourite:text-on-primary"}`}
-          />
-        </Button>
+        <FavouriteButton isFavourite={isFavourite} onToggle={() => onToggleFavourite(product.id, product.title)} />
       </div>
     </Card>
   );

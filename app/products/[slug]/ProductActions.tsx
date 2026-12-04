@@ -6,7 +6,7 @@ import { useShop } from "@/app/ShopProvider";
 import { getVariants, type BasketProduct } from "@/lib/basket";
 import { Button } from "@/components/ui/Button";
 import AddToBasketButton from "@/components/AddToBasketButton";
-import { HeartIcon } from "@/components/ui/HeartIcon";
+import FavouriteButton from "@/components/FavouriteButton";
 
 export default function ProductActions({
   product,
@@ -15,7 +15,7 @@ export default function ProductActions({
   product: BasketProduct;
   available?: boolean;
 }) {
-  const { addToBasket, toggleFavourite, favourites, pending } = useShop();
+  const { addToBasket, toggleFavourite, favourites } = useShop();
   const isFavourite = favourites.includes(product.id);
 
   const variants = getVariants(product);
@@ -60,25 +60,12 @@ export default function ProductActions({
           className="mb-8 flex-1"
         />
 
-        <Button
-          variant="secondary"
-          size="icon"
-          disabled={pending}
-          onClick={() => toggleFavourite(product.id)}
-          aria-label={
-            isFavourite ? "Remove from favourites" : "Add to favourites"
-          }
-          className="group/favourite mb-8 h-14 w-14"
-        >
-          <HeartIcon
-            filled={isFavourite}
-            className={`h-7 w-7 ${isFavourite ? "text-danger" : "text-text-muted group-hover/favourite:fill-current group-hover/favourite:text-on-primary"}`}
-          />
-
-          <span className="sr-only">
-            {isFavourite ? "Remove from favourites" : "Add to favourites"}
-          </span>
-        </Button>
+        <FavouriteButton
+          isFavourite={isFavourite}
+          onToggle={() => toggleFavourite(product.id, product.title)}
+          className="mb-8 h-14 w-14"
+          iconClassName="h-7 w-7"
+        />
       </div>
     </div>
   );

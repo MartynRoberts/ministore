@@ -1,6 +1,6 @@
 "use server";
 
-import { quoteBasket } from "@/lib/basket";
+import { isDeliveryMethod, quoteBasket, summariseBasket } from "@/lib/basket";
 import { randomUUID } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
@@ -19,6 +19,8 @@ export async function placeOrder(_previous: CheckoutState, form: FormData): Prom
   if (existing) redirect(`/orders/${existing.id}`);
   const draft = await store.getCheckout(sessionId, checkoutId);
   if (!draft || draft.expiresAt < Date.now()) return { error: "This checkout has expired. Return to your basket to reserve the items again." };
+  const deliveryMethod = form.get("deliveryMethod") ?? draft.quote.deliveryMethod;
+  if (!isDeliveryMethod(deliveryMethod)) return { error: "Choose a valid delivery option." };
   let customer;
   try { customer = parseCustomer(form); } catch (error) {
     if (error instanceof CheckoutValidationError) return { error: error.message, fieldErrors: error.fieldErrors };
@@ -35,8 +37,9 @@ export async function placeOrder(_previous: CheckoutState, form: FormData): Prom
   try {
     order = await store.placeOrder(sessionId, checkoutId, shop => {
       if (draft.expiresAt < Date.now()) throw new Error("This checkout has expired. Please reload this page.");
-      const quote = validateCheckout(shop, products);
-      if (fingerprint(quote) !== draft.fingerprint) throw new Error("Your basket or its prices have changed. Reload checkout to review the updated total.");
+      const verifiedQuote = validateCheckout(shop, products);
+      if (fingerprint(verifiedQuote) !== draft.fingerprint) throw new Error("Your basket or its prices have changed. Reload checkout to review the updated total.");
+      const quote = summariseBasket(verifiedQuote.lines, deliveryMethod);
       if (payment === "decline") throw new Error("Simulated payment declined. Your basket is unchanged. Return to your basket to try again.");
       return { id: randomUUID(), createdAt: new Date().toISOString(), customer, quote, paymentStatus: payment === "pending" ? "simulated-pending" as const : "simulated-paid" as const };
     });

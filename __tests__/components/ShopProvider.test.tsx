@@ -3,7 +3,7 @@ import { ShopProvider, useShop } from "@/app/ShopProvider";
 import * as actions from "@/app/actions/shop";
 import { emptyShop, quoteBasket, type ShopSession } from "@/lib/basket";
 import AddToBasketButton from "@/components/AddToBasketButton";
-import BasketConfirmationDrawer from "@/app/basket/BasketConfirmationDrawer";
+import BasketDrawer from "@/app/basket/BasketDrawer";
 
 jest.mock("@/app/actions/shop", () => ({
   addToBasket: jest.fn(),
@@ -24,12 +24,14 @@ function session(quantity = 0, favourites: number[] = []): ShopSession {
 }
 
 function Controls() {
-  const { basket, favourites, addToBasket, setQty, toggleFavourite } = useShop();
+  const { basket, favourites, addToBasket, openBasketDrawer, setQty, toggleFavourite } = useShop();
   return <>
+    <button onClick={openBasketDrawer}>Open basket</button>
     <AddToBasketButton onAdd={() => addToBasket(product, variantId)} />
     <button onClick={() => setQty(variantId, 2)}>Increase</button>
     <button onClick={() => setQty(variantId, 0)}>Remove</button>
-    <button onClick={() => toggleFavourite(product.id)}>{favourites.includes(product.id) ? "Unsave" : "Save"}</button>
+    <button onClick={() => toggleFavourite(product.id, product.title)}>{favourites.includes(product.id) ? "Unsave" : "Save"}</button>
+    <button onClick={() => toggleFavourite(8, "Linen shirt")}>{favourites.includes(8) ? "Unsave linen" : "Save linen"}</button>
     <output>{basket.count} items, {basket.total} pence</output>
   </>;
 }
@@ -70,7 +72,7 @@ test("opens the drawer only after confirmation and closes it on request", async 
   try {
     const response = pendingResponse<Awaited<ReturnType<typeof actions.addToBasket>>>();
     jest.mocked(actions.addToBasket).mockReturnValueOnce(response.promise);
-    render(<ShopProvider initialSession={session()}><Controls /><BasketConfirmationDrawer /></ShopProvider>);
+    render(<ShopProvider initialSession={session()}><Controls /><BasketDrawer /></ShopProvider>);
 
     fireEvent.click(screen.getByRole("button", { name: "Add to basket" }));
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
@@ -79,14 +81,20 @@ test("opens the drawer only after confirmation and closes it on request", async 
     await act(async () => response.resolve({ ...session(1), recommendations: [recommendation] }));
     expect(screen.getByRole("dialog", { name: "Added to basket" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "View basket (1)" })).toHaveAttribute("href", "/basket");
-    expect(screen.getByRole("button", { name: "Continue to checkout" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Checkout" })).toBeEnabled();
     expect(screen.getByRole("link", { name: "Linen shirt" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Close basket confirmation" })).toHaveFocus();
+    expect(screen.getByRole("button", { name: "Close basket drawer" })).toHaveFocus();
 
     fireEvent.click(screen.getByRole("button", { name: "Continue shopping" }));
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     act(() => jest.advanceTimersByTime(2000));
     expect(screen.getByRole("button", { name: "Add to basket" })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Open basket" }));
+    expect(screen.getByRole("dialog", { name: "Your basket" })).toBeInTheDocument();
+    expect(screen.getByRole("list", { name: "Basket items" })).toHaveTextContent("Shirt");
+    expect(screen.getByText("Delivery calculated at checkout.")).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Linen shirt" })).not.toBeInTheDocument();
   } finally {
     jest.useRealTimers();
     Reflect.deleteProperty(prototype, "showModal");
@@ -120,9 +128,47 @@ test("updates favourites immediately and restores a favourite after a failed rem
   fireEvent.click(screen.getByRole("button", { name: "Save" }));
   expect(screen.getByRole("button", { name: "Unsave" })).toBeInTheDocument();
   await act(async () => save.resolve(session(0, [product.id])));
+  expect(screen.getByText("Shirt — added to favourites", { selector: "p" })).toBeInTheDocument();
+  expect(screen.getByRole("link", { name: "View favourites" })).toHaveAttribute("href", "/favourites");
 
   fireEvent.click(screen.getByRole("button", { name: "Unsave" }));
   expect(screen.getByRole("button", { name: "Save" })).toBeInTheDocument();
   await act(async () => unsave.reject(new Error("Could not remove favourite")));
   expect(screen.getByRole("button", { name: "Unsave" })).toBeInTheDocument();
+  expect(screen.getByRole("alert")).toHaveTextContent("Could not remove favourite");
+  expect(screen.queryByText(/removed from favourites/)).not.toBeInTheDocument();
+});
+
+test("previews rapid favourite changes and replaces the previous confirmation", async () => {
+  const save = pendingResponse();
+  const saveLinen = pendingResponse();
+  jest.mocked(actions.toggleFavourite).mockReturnValueOnce(save.promise).mockReturnValueOnce(saveLinen.promise);
+  render(<ShopProvider initialSession={session()}><Controls /></ShopProvider>);
+
+  fireEvent.click(screen.getByRole("button", { name: "Save" }));
+  fireEvent.click(screen.getByRole("button", { name: "Save linen" }));
+  expect(screen.getByRole("button", { name: "Unsave linen" })).toBeInTheDocument();
+  expect(actions.toggleFavourite).toHaveBeenCalledTimes(1);
+
+  await act(async () => save.resolve(session(0, [product.id])));
+  expect(actions.toggleFavourite).toHaveBeenLastCalledWith(8, true);
+  expect(screen.getByText("Shirt — added to favourites", { selector: "p" })).toBeInTheDocument();
+
+  await act(async () => saveLinen.resolve(session(0, [product.id, 8])));
+  expect(screen.getByText("Linen shirt — added to favourites", { selector: "p" })).toBeInTheDocument();
+  expect(screen.queryByText("Shirt — added to favourites")).not.toBeInTheDocument();
+});
+
+test("rolls back a failed favourite while a later save is still pending", async () => {
+  const save = pendingResponse();
+  const saveLinen = pendingResponse();
+  jest.mocked(actions.toggleFavourite).mockReturnValueOnce(save.promise).mockReturnValueOnce(saveLinen.promise);
+  render(<ShopProvider initialSession={session()}><Controls /></ShopProvider>);
+
+  fireEvent.click(screen.getByRole("button", { name: "Save" }));
+  fireEvent.click(screen.getByRole("button", { name: "Save linen" }));
+  await act(async () => save.reject(new Error("Could not save shirt")));
+  expect(screen.getByRole("button", { name: "Save" })).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Unsave linen" })).toBeInTheDocument();
+  await act(async () => saveLinen.resolve(session(0, [8])));
 });

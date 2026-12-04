@@ -3,7 +3,6 @@ import { PageContainer } from "@/components/ui/Layout";
 import { getCurrentSessionId } from "@/app/actions/shop";
 import { getShopStore } from "@/lib/shop-store";
 import CheckoutForm from "./CheckoutForm";
-import OrderSummary from "@/components/OrderSummary";
 import { buttonStyles } from "@/components/ui/Button";
 
 export default async function CheckoutPage({ searchParams }: { searchParams: Promise<{ id?: string }> }) {
@@ -21,7 +20,7 @@ export default async function CheckoutPage({ searchParams }: { searchParams: Pro
       </div>
       <div className="flex flex-col justify-center px-6 py-8 sm:px-10 sm:py-12">
         <div className="grid gap-4 text-left">
-          <div className="rounded-md border border-border p-4"><p className="font-semibold">Your basket is safe</p><p className="mt-1 text-sm text-text-muted">Your products and delivery choice remain in your basket.</p></div>
+          <div className="rounded-md border border-border p-4"><p className="font-semibold">Your basket is safe</p><p className="mt-1 text-sm text-text-muted">Your products remain in your basket.</p></div>
           <div className="rounded-md border border-border p-4"><p className="font-semibold">Stock is checked again</p><p className="mt-1 text-sm text-text-muted">Continuing from the basket creates a fresh 15-minute reservation.</p></div>
         </div>
         <div className="mt-6 grid gap-3 sm:grid-cols-2">
@@ -45,7 +44,7 @@ export default async function CheckoutPage({ searchParams }: { searchParams: Pro
         </div>
       </div>
 
-      <CheckoutForm key={draft.id} checkoutId={draft.id} orderSummary={<OrderSummary quote={draft.quote} />} />
+      <CheckoutForm key={draft.id} checkoutId={draft.id} quote={draft.quote} />
       <Link href="/basket" className="mt-6 inline-block underline">Return to basket</Link>
     </>
   </PageContainer>;
