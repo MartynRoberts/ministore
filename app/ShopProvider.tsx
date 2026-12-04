@@ -6,9 +6,14 @@ import { MAX_QUANTITY, quoteLine, summariseBasket, type BasketProduct, type Quot
 import { trackEvent, type AnalyticsData } from "@/lib/analytics";
 import FavouriteToast from "@/components/FavouriteToast";
 
+type BasketAdd = { product: BasketProduct; variantId: string };
 type BasketDrawerView =
   | { mode: "basket" }
-  | { mode: "confirmation"; line: QuotedLine; recommendations: BasketProduct[] };
+  | ({ mode: "confirmation"; attempt: BasketAdd; line: QuotedLine } & (
+    | { status: "pending" }
+    | { status: "success"; recommendations: BasketProduct[] }
+    | { status: "error"; message: string }
+  ));
 
 type ShopContextValue = ShopSession & {
   addToBasket: (product: BasketProduct, variantId: string) => Promise<boolean>;
@@ -37,7 +42,9 @@ function replaceBasketLine(session: ShopSession, variantId: string, line?: Quote
 export function ShopProvider({ initialSession, children }: { initialSession: ShopSession; children: React.ReactNode }) {
   const [state, setState] = useState({ initialSession, session: initialSession });
   if (state.initialSession !== initialSession) setState({ initialSession, session: initialSession });
-  const [session, updateOptimistically] = useOptimistic(state.session, (current, update: SessionUpdate) => update(current));
+  const [optimisticSession, updateOptimistically] = useOptimistic(state.session, (current, update: SessionUpdate) => update(current));
+  const [addingLine, setAddingLine] = useState<QuotedLine | null>(null);
+  const session = addingLine ? replaceBasketLine(optimisticSession, addingLine.variantId, addingLine) : optimisticSession;
   const [favouriteChanges, setFavouriteChanges] = useState<FavouriteChange[]>([]);
   const favouriteIds = new Set(session.favourites);
   for (const change of favouriteChanges) {
@@ -59,6 +66,7 @@ export function ShopProvider({ initialSession, children }: { initialSession: Sho
     optimisticUpdate?: SessionUpdate,
     onSuccess?: (result: Result) => void,
     queue = false,
+    onFailure?: (message: string) => void,
   ): Promise<boolean> => {
     const previousMutation = mutation.current;
     if (previousMutation && !queue) return Promise.resolve(false);
@@ -80,6 +88,7 @@ export function ShopProvider({ initialSession, children }: { initialSession: Sho
           ? caught.message
           : fallbackMessage;
         setError(message);
+        onFailure?.(message);
         setFavouriteNotice(null);
         resolve(false);
       } finally {
@@ -91,18 +100,32 @@ export function ShopProvider({ initialSession, children }: { initialSession: Sho
   const value: ShopContextValue = {
     ...session, favourites: [...favouriteIds], pending, error, basketDrawer, openBasketDrawer, dismissBasketDrawer,
     addToBasket: (product, variantId) => {
+      if (mutation.current) return Promise.resolve(false);
       const existing = session.basket.lines.find(line => line.variantId === variantId);
       const quantity = (existing?.quantity ?? 0) + 1;
       const line = quoteLine({ productId: product.id, variantId, quantity }, product);
       const canPreview = line.available && quantity <= MAX_QUANTITY && (existing || session.basket.lines.length < 100);
+      const attempt = { product, variantId };
+      setBasketDrawer({ mode: "confirmation", status: "pending", attempt, line });
+      if (canPreview) setAddingLine(line);
       return run(
         () => actions.addToBasket(product.id, variantId),
         "We could not add this product. Please try again.",
         { name: "basket_add", data: { product_id: product.id, variant: variantId } },
-        canPreview ? current => replaceBasketLine(current, variantId, line) : undefined,
+        undefined,
         result => {
-          const confirmedLine = result.basket.lines.find(item => item.variantId === variantId);
-          if (confirmedLine) setBasketDrawer({ mode: "confirmation", line: confirmedLine, recommendations: result.recommendations ?? [] });
+          setAddingLine(null);
+          const confirmedLine = result.basket.lines.find(item => item.variantId === variantId) ?? line;
+          setBasketDrawer(current => current?.mode === "confirmation" && current.attempt === attempt
+            ? { ...current, status: "success", line: confirmedLine, recommendations: result.recommendations ?? [] }
+            : current);
+        },
+        false,
+        message => {
+          setAddingLine(null);
+          setBasketDrawer(current => current?.mode === "confirmation" && current.attempt === attempt
+            ? { ...current, status: "error", message }
+            : current);
         },
       );
     },
@@ -134,7 +157,7 @@ export function ShopProvider({ initialSession, children }: { initialSession: Sho
     clearFavourites: () => run(actions.clearFavourites, "We could not clear your favourites. Please try again.", { name: "favourites_clear" }, current => ({ ...current, favourites: [] })),
   };
   return <ShopContext.Provider value={value}>
-    {error && <div role="alert" className="fixed bottom-4 left-1/2 z-[100] flex w-[calc(100%-2rem)] max-w-lg -translate-x-1/2 items-start gap-3 rounded-lg border border-danger bg-surface p-4 text-danger shadow-card">
+    {error && !(basketDrawer?.mode === "confirmation" && basketDrawer.status === "error") && <div role="alert" className="fixed bottom-4 left-1/2 z-[100] flex w-[calc(100%-2rem)] max-w-lg -translate-x-1/2 items-start gap-3 rounded-lg border border-danger bg-surface p-4 text-danger shadow-card">
       <svg aria-hidden="true" viewBox="0 0 24 24" className="mt-0.5 h-5 w-5 shrink-0" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="12" cy="12" r="9"/><path strokeLinecap="round" d="M12 7v6m0 4h.01"/></svg>
       <p className="min-w-0 flex-1 text-sm font-medium">{error}</p>
       <button type="button" aria-label="Dismiss notification" onClick={() => setError(null)} className="-m-2 inline-flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-md hover:bg-danger-surface focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus">

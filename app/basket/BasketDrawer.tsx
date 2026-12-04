@@ -3,10 +3,11 @@
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useCallback, useEffect, useRef } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import AddToBasketButton from "@/components/AddToBasketButton";
 import { Button, buttonStyles } from "@/components/ui/Button";
 import { StatusMessage } from "@/components/ui/Layout";
+import { Spinner } from "@/components/ui/LoadingIndicator";
 import { getVariants, MAX_QUANTITY } from "@/lib/basket";
 import { formatMoney } from "@/lib/money";
 import { useShop } from "../ShopProvider";
@@ -19,6 +20,16 @@ export default function BasketDrawer() {
   const closeButton = useRef<HTMLButtonElement>(null);
   const pathname = usePathname();
   const openedOn = useRef(pathname);
+  const confirmation = basketDrawer?.mode === "confirmation" ? basketDrawer : null;
+  const pendingAttempt = confirmation?.status === "pending" ? confirmation.attempt : null;
+  const [slowAttempt, setSlowAttempt] = useState<typeof pendingAttempt>(null);
+  const showLoading = pendingAttempt !== null && slowAttempt === pendingAttempt;
+
+  useEffect(() => {
+    if (!pendingAttempt) return;
+    const timer = setTimeout(() => setSlowAttempt(pendingAttempt), 250);
+    return () => clearTimeout(timer);
+  }, [pendingAttempt]);
 
   const closeDrawer = useCallback(() => {
     const panel = dialog.current;
@@ -52,8 +63,10 @@ export default function BasketDrawer() {
     }
   }, [basketDrawer, basket.lines, closeDrawer, pathname]);
 
-  const confirmation = basketDrawer?.mode === "confirmation" ? basketDrawer : null;
   const lines = confirmation ? [confirmation.line] : basket.lines;
+  const added = confirmation?.status === "success";
+  const canViewBasket = !pendingAttempt;
+  const viewBasketLabel = confirmation ? `View basket (${basket.count})` : "View basket";
   const money = (value: number) => formatMoney(value, basket.currency);
   const quantityButton = "grid min-h-9 min-w-9 place-items-center hover:bg-surface-muted focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-focus aria-disabled:opacity-50";
 
@@ -62,7 +75,7 @@ export default function BasketDrawer() {
       id="basket-drawer"
       ref={dialog}
       aria-labelledby="basket-drawer-heading"
-      className={`${styles.drawer} fixed inset-y-0 right-0 left-auto m-0 h-dvh max-h-none w-full max-w-sm overflow-y-auto overscroll-contain border-l border-border bg-surface p-0 text-text shadow-card`}
+      className={`${styles.drawer} fixed inset-y-0 right-0 left-auto m-0 h-dvh max-h-none w-full max-w-sm overflow-y-auto overscroll-contain border-l border-border bg-surface p-0 text-text shadow-card [scrollbar-gutter:stable]`}
       onCancel={event => {
         event.preventDefault();
         closeDrawer();
@@ -73,9 +86,14 @@ export default function BasketDrawer() {
     >
       {basketDrawer && <div className="min-h-full px-4 sm:px-5">
         <header className="flex items-center justify-between gap-3 border-b border-border py-3">
-          <h2 id="basket-drawer-heading" className="flex items-center gap-2 font-semibold">
-            {confirmation && <span aria-hidden="true" className="grid h-5 w-5 place-items-center rounded-full border border-current text-xs text-success">✓</span>}
-            {confirmation ? "Added to basket" : "Your basket"}
+          <h2 id="basket-drawer-heading" aria-live="polite" className="flex items-center gap-2 font-semibold">
+            {confirmation && (
+              <span aria-hidden="true" className="grid h-5 w-5 shrink-0 place-items-center">
+                {added && <span className="grid h-full w-full place-items-center rounded-full border border-current text-xs text-success">✓</span>}
+                {showLoading && <Spinner className="h-5 w-5 text-text-muted" />}
+              </span>
+            )}
+            {added ? "Added to basket" : showLoading ? "Adding to basket…" : "Your basket"}
           </h2>
           <button ref={closeButton} type="button" className="grid h-11 w-11 cursor-pointer place-items-center rounded-md hover:bg-surface-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus" aria-label="Close basket drawer" onClick={closeDrawer}>
             <span aria-hidden="true" className="text-xl">×</span>
@@ -90,7 +108,7 @@ export default function BasketDrawer() {
                 <div className="min-w-0 flex-1">
                   <p className="font-semibold">{line.title}</p>
                   {line.available && line.variantLabel !== "Standard" && <p className="text-sm text-text-muted">Size {line.variantLabel}</p>}
-                  {confirmation && <p className="text-sm text-text-muted">Quantity in basket: {line.quantity}</p>}
+                  {confirmation && <p className="text-sm text-text-muted">Quantity in basket: {confirmation.status === "error" ? basket.lines.find(item => item.variantId === line.variantId)?.quantity ?? 0 : line.quantity}</p>}
                   {line.available ? (
                     <p className="mt-1 font-semibold">{money(confirmation ? line.unitPrice : line.total)}</p>
                   ) : (
@@ -120,13 +138,22 @@ export default function BasketDrawer() {
             <p className="flex justify-between font-semibold"><span>Subtotal</span><strong>{money(basket.subtotal)}</strong></p>
             <p className="text-sm text-text-muted">Delivery calculated at checkout.</p>
           </>}
-          {error && <StatusMessage role="alert">{error}</StatusMessage>}
-          {lines.length > 0 && <CheckoutButton disabled={pending || !basket.canCheckout} label="Checkout" />}
-          <Link href="/basket" onClick={closeDrawer} className={buttonStyles({ size: "lg", variant: "secondary" })}>{confirmation ? `View basket (${basket.count})` : "View basket"}</Link>
+          {confirmation?.status === "error" ? (
+            <div className="grid gap-2">
+              <StatusMessage role="alert">{confirmation.message}</StatusMessage>
+              <Button variant="secondary" onClick={() => addToBasket(confirmation.attempt.product, confirmation.attempt.variantId)} disabled={pending}>Try again</Button>
+            </div>
+          ) : error && <StatusMessage role="alert">{error}</StatusMessage>}
+          {lines.length > 0 && <CheckoutButton disabled={pending || Boolean(pendingAttempt) || confirmation?.status === "error" || !basket.canCheckout} label="Checkout" />}
+          {canViewBasket ? (
+            <Link href="/basket" onClick={closeDrawer} className={buttonStyles({ size: "lg", variant: "secondary" })}>{viewBasketLabel}</Link>
+          ) : (
+            <button type="button" disabled className={buttonStyles({ size: "lg", variant: "secondary" })}>{viewBasketLabel}</button>
+          )}
           <Button variant="ghost" onClick={closeDrawer}>Continue shopping</Button>
         </div>
 
-        {confirmation && confirmation.recommendations.length > 0 && (
+        {confirmation?.status === "success" && confirmation.recommendations.length > 0 && (
           <section aria-labelledby="basket-recommendations-title" className="border-t border-border py-5">
             <h3 id="basket-recommendations-title" className="font-semibold">You might also like</h3>
             <ul className="mt-3 divide-y divide-border">
