@@ -10,10 +10,15 @@ export function isDeliveryMethod(value: unknown): value is DeliveryMethod {
 export type StoredShop = { lines: BasketLine[]; favs: number[]; delivery: DeliveryMethod };
 export type QuotedLine = BasketLine & { title: string; image: string; variantLabel: string; unitPrice: number; total: number; available: boolean };
 export type BasketProduct = Pick<Product, "id" | "category" | "title" | "image" | "price">;
-export type BasketQuote = { lines: QuotedLine[]; currency: "GBP"; subtotal: number; delivery: number; total: number; count: number; canCheckout: boolean; deliveryMethod: DeliveryMethod };
+export type BasketDiscount = { code: string; amount: number };
+export type BasketQuote = { lines: QuotedLine[]; currency: "GBP"; subtotal: number; delivery: number; total: number; count: number; canCheckout: boolean; deliveryMethod: DeliveryMethod; discount?: BasketDiscount };
 export type ShopSession = { basket: BasketQuote; favourites: number[] };
 export const emptyShop = (): StoredShop => ({ lines: [], favs: [], delivery: "standard" });
 export const MAX_QUANTITY = 99;
+
+export function basketContentsKey(lines: BasketLine[]) {
+  return JSON.stringify(lines.map(line => [line.productId, line.variantId, line.quantity]).sort());
+}
 
 // Demo variants belong to MiniStore; DummyJSON has no size-level catalogue.
 export function getVariants(product: Pick<Product, "id" | "category">): Variant[] {

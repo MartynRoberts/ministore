@@ -1,13 +1,25 @@
 "use server";
 
-import { isDeliveryMethod, quoteBasket, summariseBasket } from "@/lib/basket";
+import { basketContentsKey, isDeliveryMethod, quoteBasket, summariseBasket } from "@/lib/basket";
 import { randomUUID } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { getCurrentSessionId } from "./shop";
+import { getCurrentSessionId, getShopSession } from "./shop";
 import { getShopStore } from "@/lib/shop-store";
 import { getCheckoutProducts } from "@/lib/checkout-api";
 import { CheckoutValidationError, createCheckoutDraft, fingerprint, parseCustomer, validateCheckout, type CheckoutState } from "@/lib/checkout";
+import { validateDiscount, withDiscount, type DiscountResult } from "@/lib/discount";
+
+class DiscountValidationError extends Error {}
+
+export async function applyDiscount(checkoutId: string, code: string): Promise<DiscountResult> {
+  const sessionId = await getCurrentSessionId();
+  const draft = sessionId ? await getShopStore().getCheckout(sessionId, checkoutId) : null;
+  if (!draft || draft.expiresAt <= Date.now()) return { error: "Your checkout has expired. Return to your basket to start again." };
+  const { basket } = await getShopSession();
+  const quote = basketContentsKey(basket.lines) === basketContentsKey(draft.quote.lines) ? draft.quote : basket;
+  return validateDiscount(code, quote);
+}
 
 export async function placeOrder(_previous: CheckoutState, form: FormData): Promise<CheckoutState> {
   const sessionId = await getCurrentSessionId();
@@ -39,11 +51,18 @@ export async function placeOrder(_previous: CheckoutState, form: FormData): Prom
       if (draft.expiresAt < Date.now()) throw new Error("This checkout has expired. Please reload this page.");
       const verifiedQuote = validateCheckout(shop, products);
       if (fingerprint(verifiedQuote) !== draft.fingerprint) throw new Error("Your basket or its prices have changed. Reload checkout to review the updated total.");
-      const quote = summariseBasket(verifiedQuote.lines, deliveryMethod);
+      const discountCode = form.get("discountCode");
+      let quote = summariseBasket(verifiedQuote.lines, deliveryMethod);
+      if (discountCode !== null && discountCode !== "") {
+        const result = validateDiscount(discountCode, quote);
+        if ("error" in result) throw new DiscountValidationError(result.error);
+        quote = withDiscount(quote, result.discount);
+      }
       if (payment === "decline") throw new Error("Simulated payment declined. Your basket is unchanged. Return to your basket to try again.");
       return { id: randomUUID(), createdAt: new Date().toISOString(), customer, quote, paymentStatus: payment === "pending" ? "simulated-pending" as const : "simulated-paid" as const };
     });
   } catch (error) {
+    if (error instanceof DiscountValidationError) return { discountError: error.message };
     await store.releaseCheckout(sessionId, checkoutId);
     return { error: error instanceof Error ? error.message : "We could not place your order. Please try again." };
   }
