@@ -2,6 +2,7 @@ import Link from "next/link";
 import type { Product } from "@/types";
 import { formatGBP } from "../utils/money";
 import { Button } from "@/components/ui/Button";
+import AddToBasketButton from "@/components/AddToBasketButton";
 import { Card } from "@/components/ui/Layout";
 import { HeartIcon } from "@/components/ui/HeartIcon";
 import { getVariants, type BasketProduct } from "@/lib/basket";
@@ -13,7 +14,7 @@ type Props = {
   preloadImage?: boolean;
   headingLevel?: 2 | 3;
   onToggleFavourite: (id: number) => void;
-  onAddToBasket: (product: BasketProduct, variantId: string) => void;
+  onAddToBasket: (product: BasketProduct, variantId: string) => Promise<boolean> | void;
 };
 
 export default function ProductCard({
@@ -56,12 +57,10 @@ export default function ProductCard({
         <p className="font-bold">{formatGBP(product.price)}</p>
       </Link>
       <div className="mt-4 flex gap-2">
-        <Button
+        <AddToBasketButton
           className="flex-1"
-          onClick={() => onAddToBasket(product, getVariants(product)[0].id)}
-        >
-          Add to basket
-        </Button>
+          onAdd={() => onAddToBasket(product, getVariants(product)[0].id)}
+        />
         <Button
           variant="secondary"
           size="icon"

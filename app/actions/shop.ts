@@ -5,6 +5,7 @@ import { randomBytes } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { api } from "@/lib/api";
 import { getShopStore } from "@/lib/shop-store";
+import { rankRecommendations } from "@/lib/recommendations";
 import { emptyShop, quoteBasket, updateLine, validateProductId, validateQuantity, type ShopSession, type StoredShop, type DeliveryMethod } from "@/lib/basket";
 
 const COOKIE_NAME = "ministore_session_v2";
@@ -26,17 +27,32 @@ export async function getShopSession(): Promise<ShopSession> {
   const id = await sessionId();
   return present(id ? await getShopStore().read(id) : emptyShop());
 }
-async function mutate(change: (shop: StoredShop) => void) {
+async function updateShop(change: (shop: StoredShop) => void) {
   const id = await sessionId(true);
   const shop = await getShopStore().update(id!, change);
   revalidatePath("/", "layout");
-  return present(shop);
+  return shop;
+}
+async function mutate(change: (shop: StoredShop) => void) {
+  return present(await updateShop(change));
 }
 export async function addToBasket(productId: number, variantId: string) {
   validateProductId(productId);
   const product = await api.getProduct(productId);
   if (!product) throw new Error("This product is unavailable.");
-  return mutate(shop => updateLine(shop, product, variantId, 1, true));
+  const shop = await updateShop(shop => updateLine(shop, product, variantId, 1, true));
+  const products = await api.getProducts();
+  const basketProductIds = new Set(shop.lines.map(line => line.productId));
+  const candidates = products.filter(candidate =>
+    candidate.category === product.category && (candidate.stock ?? 1) > 0 && !basketProductIds.has(candidate.id)
+  );
+  return {
+    basket: quoteBasket(shop, products),
+    favourites: shop.favs,
+    recommendations: rankRecommendations(product, candidates, 2).map(
+      ({ id, title, category, image, price }) => ({ id, title, category, image, price }),
+    ),
+  };
 }
 export async function setBasketQty(variantId: string, quantity: number) {
   validateQuantity(quantity);

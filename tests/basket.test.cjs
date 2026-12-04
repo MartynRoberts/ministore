@@ -97,18 +97,23 @@ test('server actions issue opaque cookies and calculate authoritative session re
   const store = storage.openShopStore(':memory:');
   const jar = new Map();
   const cookieOptions = [];
+  const related = { ...product, id: 3, title: 'Linen shirt', stock: 5 };
+  const unavailable = { ...product, id: 4, stock: 0 };
+  const unrelated = { ...product, id: 5, category: 'fragrances' };
   const actions = load('app/actions/shop.ts', {
     'next/headers': { cookies: async () => ({ get: name => jar.has(name) ? { value: jar.get(name) } : undefined, set: (name, value, options) => { jar.set(name, value); cookieOptions.push(options); } }) },
     'next/cache': { revalidatePath() {} },
-    '@/lib/api': { api: { getProduct: async id => id === 1 ? product : null, getProducts: async () => [product] } },
+    '@/lib/api': { api: { getProduct: async id => id === 1 ? product : null, getProducts: async () => [product, related, unavailable, unrelated] } },
     '@/lib/shop-store': { getShopStore: () => store },
     '@/lib/basket': basket,
+    '@/lib/recommendations': load('lib/recommendations.ts'),
   });
   try {
     assert.equal((await actions.getShopSession()).basket.count, 0);
     assert.equal(jar.size, 0);
     const added = await actions.addToBasket(1, variants[0].id);
     assert.equal(added.basket.total, 2349);
+    assert.equal(Array.from(added.recommendations, item => item.id).join(','), '3');
     assert.match(jar.get('ministore_session_v2'), /^[a-f0-9]{64}$/);
     assert.equal(cookieOptions[0].httpOnly, true);
     assert.equal((await actions.setBasketQty(variants[0].id, 2)).basket.count, 2);

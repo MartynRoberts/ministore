@@ -1,12 +1,16 @@
 "use client";
 
-import React, { createContext, useContext, useOptimistic, useRef, useState, useTransition } from "react";
+import React, { createContext, useCallback, useContext, useOptimistic, useRef, useState, useTransition } from "react";
 import * as actions from "@/app/actions/shop";
 import { MAX_QUANTITY, quoteLine, summariseBasket, type BasketProduct, type DeliveryMethod, type QuotedLine, type ShopSession } from "@/lib/basket";
 import { trackEvent, type AnalyticsData } from "@/lib/analytics";
 
+type BasketConfirmation = { line: QuotedLine; recommendations: BasketProduct[] };
+
 type ShopContextValue = ShopSession & {
-  addToBasket: (product: BasketProduct, variantId: string) => void;
+  addToBasket: (product: BasketProduct, variantId: string) => Promise<boolean>;
+  basketConfirmation: BasketConfirmation | null;
+  dismissBasketConfirmation: () => void;
   toggleFavourite: (id: number) => void;
   setQty: (variantId: string, quantity: number) => void;
   setDelivery: (method: DeliveryMethod) => void;
@@ -32,39 +36,54 @@ export function ShopProvider({ initialSession, children }: { initialSession: Sho
   const [session, updateOptimistically] = useOptimistic(state.session, (current, update: SessionUpdate) => update(current));
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
+  const [basketConfirmation, setBasketConfirmation] = useState<BasketConfirmation | null>(null);
+  const dismissBasketConfirmation = useCallback(() => setBasketConfirmation(null), []);
   const busy = useRef(false);
-  const run = (action: () => Promise<ShopSession>, fallbackMessage: string, analytics?: { name: string; data?: AnalyticsData }, optimisticUpdate?: SessionUpdate) => {
-    if (busy.current) return;
+  const run = <Result extends ShopSession>(
+    action: () => Promise<Result>,
+    fallbackMessage: string,
+    analytics?: { name: string; data?: AnalyticsData },
+    optimisticUpdate?: SessionUpdate,
+    onSuccess?: (result: Result) => void,
+  ): Promise<boolean> => {
+    if (busy.current) return Promise.resolve(false);
     busy.current = true;
     setError(null);
-    startTransition(async () => {
+    return new Promise(resolve => startTransition(async () => {
       if (optimisticUpdate) updateOptimistically(optimisticUpdate);
       try {
         const session = await action();
         setState(previous => ({ ...previous, session }));
+        onSuccess?.(session);
         if (analytics) trackEvent(analytics.name, analytics.data);
+        resolve(true);
       } catch (caught) {
         const message = caught instanceof Error && caught.message && !caught.message.includes("Server Components render")
           ? caught.message
           : fallbackMessage;
         setError(message);
+        resolve(false);
       } finally {
         busy.current = false;
       }
-    });
+    }));
   };
   const value: ShopContextValue = {
-    ...session, pending, error,
+    ...session, pending, error, basketConfirmation, dismissBasketConfirmation,
     addToBasket: (product, variantId) => {
       const existing = session.basket.lines.find(line => line.variantId === variantId);
       const quantity = (existing?.quantity ?? 0) + 1;
       const line = quoteLine({ productId: product.id, variantId, quantity }, product);
       const canPreview = line.available && quantity <= MAX_QUANTITY && (existing || session.basket.lines.length < 100);
-      run(
+      return run(
         () => actions.addToBasket(product.id, variantId),
         "We could not add this product. Please try again.",
         { name: "basket_add", data: { product_id: product.id, variant: variantId } },
         canPreview ? current => replaceBasketLine(current, variantId, line) : undefined,
+        result => {
+          const confirmedLine = result.basket.lines.find(item => item.variantId === variantId);
+          if (confirmedLine) setBasketConfirmation({ line: confirmedLine, recommendations: result.recommendations ?? [] });
+        },
       );
     },
     toggleFavourite: id => {

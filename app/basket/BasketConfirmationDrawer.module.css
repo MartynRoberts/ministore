@@ -1,0 +1,38 @@
+.drawer::backdrop {
+  background-color: rgb(0 0 0 / 40%);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .drawer[open] {
+    animation: slide-in 250ms ease-out;
+  }
+
+  .drawer[open]::backdrop {
+    animation: dim-in 250ms ease-in-out;
+  }
+
+  .drawer[open][data-closing] {
+    animation: slide-out 200ms ease-in forwards;
+  }
+
+  .drawer[open][data-closing]::backdrop {
+    animation: dim-out 200ms ease-in-out forwards;
+  }
+}
+
+@keyframes slide-out {
+  to { transform: translateX(100%); }
+}
+
+@keyframes dim-in {
+  from { opacity: 0; }
+}
+
+@keyframes dim-out {
+  to { opacity: 0; }
+}
+
+@keyframes slide-in {
+  from { transform: translateX(100%); }
+  to { transform: translateX(0); }
+}
