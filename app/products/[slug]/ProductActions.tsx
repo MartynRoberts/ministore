@@ -5,6 +5,7 @@ import { useShop } from "@/app/ShopProvider";
 
 import { getVariants, type BasketProduct } from "@/lib/basket";
 import { Button } from "@/components/ui/Button";
+import AddToBasketButton from "@/components/AddToBasketButton";
 import { HeartIcon } from "@/components/ui/HeartIcon";
 
 export default function ProductActions({
@@ -51,14 +52,13 @@ export default function ProductActions({
 
       {/* Action buttons */}
       <div className="flex items-center gap-3">
-        <Button
+        <AddToBasketButton
           size="lg"
-          onClick={() => addToBasket(product, selectedSize ?? variants[0].id)}
-          disabled={pending || !available || (isClothing && !selectedSize)}
+          onAdd={() => addToBasket(product, selectedSize ?? variants[0].id)}
+          available={available}
+          disabled={isClothing && !selectedSize}
           className="mb-8 flex-1"
-        >
-          {available ? "Add to basket" : "Out of stock"}
-        </Button>
+        />
 
         <Button
           variant="secondary"

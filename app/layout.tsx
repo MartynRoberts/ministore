@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import "./globals.css";
 import { ShopProvider } from "./ShopProvider";
+import BasketConfirmationDrawer from "./basket/BasketConfirmationDrawer";
 import { getShopSession } from "@/app/actions/shop";
 import HeaderNav from "./HeaderNav";
 import SiteFooter from "./SiteFooter";
@@ -98,6 +99,7 @@ export default async function RootLayout({
             <SiteFooter />
             <BackToTopButton />
           </div>
+          <BasketConfirmationDrawer />
         </ShopProvider>
       </body>
     </html>
