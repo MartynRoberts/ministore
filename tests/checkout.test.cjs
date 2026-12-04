@@ -11,6 +11,7 @@ function load(file, imports = {}, globals = {}) {
   return exports;
 }
 const basket = load('lib/basket.ts');
+const discount = load('lib/discount.ts', { './money': load('lib/money.ts') });
 const checkout = load('lib/checkout.ts', { './basket': basket });
 const storage = load('lib/shop-store.ts', {
   './basket': basket,
@@ -37,11 +38,15 @@ function actions(store, options = {}) {
   return load('app/actions/checkout.ts', {
     'next/cache': { revalidatePath() {} },
     'next/navigation': { redirect: path => { throw new Error('REDIRECT:' + path); } },
-    './shop': { getCurrentSessionId: async () => options.session ?? 'alice' },
+    './shop': {
+      getCurrentSessionId: async () => options.session ?? 'alice',
+      getShopSession: async () => ({ basket: basket.quoteBasket(store.read(options.session ?? 'alice'), [product]) }),
+    },
     '@/lib/shop-store': { getShopStore: () => store },
     '@/lib/checkout-api': { getCheckoutProducts: options.feed ?? (async () => [product]) },
     '@/lib/checkout': checkout,
     '@/lib/basket': basket,
+    '@/lib/discount': discount,
   });
 }
 test('checkout validates combined stock across sizes and rejects empty baskets', () => {
@@ -86,6 +91,37 @@ test('checkout validates the selected delivery method and saves its calculated c
     assert.equal(order.quote.total, 4500);
   } finally { store.close(); }
 });
+test('discount validation explains expiry and remaining minimum spend', () => {
+  const quote = basket.summariseBasket([
+    basket.quoteLine({ productId: product.id, variantId: 'dummyjson-1-s', quantity: 1 }, product),
+  ], 'standard');
+  assert.match(discount.validateDiscount('10OFF', quote, new Map([['10OFF', { percentage: 10, expiresAt: 100 }]]), 100).error, /expired/);
+  assert.equal(discount.validateDiscount('10OFF', quote, new Map([['10OFF', { percentage: 10, minimumSpend: 2500 }]])).error, 'Spend £5.00 more to use this discount code.');
+});
+
+test('checkout previews discounts against the latest basket and validates them again before placing the order', async () => {
+  const { store } = setup();
+  try {
+    const action = actions(store);
+    assert.equal((await action.applyDiscount('checkout-1', ' 10off ')).discount.amount, 400);
+    assert.match((await action.applyDiscount('checkout-1', 'INVALID')).error, /invalid/);
+    store.update('alice', shop => basket.updateLine(shop, product, 'dummyjson-1-s', 1));
+    assert.equal((await action.applyDiscount('checkout-1', '10OFF')).discount.amount, 200);
+    store.update('alice', shop => basket.updateLine(shop, product, 'dummyjson-1-s', 2));
+
+    const submission = form();
+    submission.set('discountCode', 'INVALID');
+    assert.match((await action.placeOrder({}, submission)).discountError, /invalid/);
+    assert.equal(store.orderForCheckout('alice', 'checkout-1'), null);
+    submission.set('discountCode', '10OFF');
+    await assert.rejects(action.placeOrder({}, submission), /REDIRECT:\/orders\//);
+    const order = store.orderForCheckout('alice', 'checkout-1');
+    assert.equal(order.quote.discount.code, '10OFF');
+    assert.equal(order.quote.discount.amount, 400);
+    assert.equal(order.quote.total, 3950);
+  } finally { store.close(); }
+});
+
 test('decline releases stock and a new checkout can succeed', async () => {
   const { store } = setup();
   try {

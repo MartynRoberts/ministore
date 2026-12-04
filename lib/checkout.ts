@@ -8,7 +8,7 @@ export type Customer = { name: string; email: string; address: string; city: str
 export type CheckoutDraft = { id: string; fingerprint: string; quote: BasketQuote; expiresAt: number };
 export type Order = { id: string; createdAt: string; customer: Customer; quote: BasketQuote; paymentStatus: "simulated-paid" | "simulated-pending" | "simulated-refunded" | "simulated-cancelled"; status?: OrderStatus; events?: OrderEvent[]; inventoryCommitted?: boolean };
 export type CustomerField = keyof Customer;
-export type CheckoutState = { error?: string; fieldErrors?: Partial<Record<CustomerField, string>> };
+export type CheckoutState = { error?: string; discountError?: string; fieldErrors?: Partial<Record<CustomerField, string>> };
 
 export class CheckoutValidationError extends Error {
   constructor(public fieldErrors: Partial<Record<CustomerField, string>>) {

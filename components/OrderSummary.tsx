@@ -18,6 +18,7 @@ export default function OrderSummary({ quote, headingId = "order-summary-heading
     </ul>
     <dl className="mt-2 grid gap-3 border-t border-border pt-4">
       <div className="flex justify-between gap-4"><dt>Subtotal</dt><dd>{money(quote.subtotal)}</dd></div>
+      {quote.discount && <div className="flex justify-between gap-4 text-success"><dt>Discount ({quote.discount.code})</dt><dd>−{money(quote.discount.amount)}</dd></div>}
       <div className="flex justify-between gap-4"><dt><span className="block">{deliveryNames[quote.deliveryMethod]}</span><span className="text-sm text-text-muted">Selected delivery method</span></dt><dd>{quote.delivery === 0 ? "Free" : money(quote.delivery)}</dd></div>
       <div className="flex justify-between gap-4 border-t border-border pt-4 text-lg font-bold"><dt>Total</dt><dd>{money(quote.total)}</dd></div>
     </dl>
