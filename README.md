@@ -304,6 +304,7 @@ Additional commands:
 | `npx tsc --noEmit` | Type-check source and tests |
 | `npm run build` | Create and validate the production build |
 | `npm run build-storybook` | Build the component stories |
+| `npm run test:storybook` | Run Storybook interaction tests in headless Chromium |
 
 Component tests query accessible roles, labels, and visible text and use
 `user-event` for interaction. Domain tests exercise authoritative rules and real
@@ -342,6 +343,10 @@ checked with keyboard-only navigation, browser zoom and a representative screen
 reader on supported browsers.
 
 ## Deployment
+
+Pull requests run lint, type checks, server tests, Jest tests, Storybook
+interaction tests in Chromium, and a production build. Pushes to `main` rerun
+the same checks and use the Vercel build before production deployment.
 
 Pushes to `main` trigger `.github/workflows/deploy.yml`, which builds and deploys
 the project to Vercel. The workflow requires these GitHub repository secrets:
