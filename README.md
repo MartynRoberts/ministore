@@ -122,51 +122,85 @@ flowchart LR
     Actions --> Store[Shop store]
     Actions --> Checkout[Checkout rules]
     Checkout --> Supplier[Uncached supplier validation]
-    Store --> SQLite[(SQLite)]
+    Store --> SQLite[(Local SQLite)]
+    Store --> Neon[(Neon Postgres)]
 ```
-
-The main boundaries are:
-
-- `lib/products.ts` validates unknown provider payloads and maps them to the
-  application-owned `Product` type.
-- `lib/api.ts` provides the cached browsing feed, a 10-second timeout, and local
-  fallback behaviour.
-- `lib/catalogue-query.ts` owns filtering, facets, relevance, sorting, and safe
-  pagination.
-- `lib/basket.ts` owns variants, quantities, integer-money quotes, and delivery
-  rules.
-- `lib/checkout.ts` owns customer validation, quote fingerprints, and checkout
-  draft creation.
-- `lib/shop-store.ts` owns SQLite transactions, sessions, reservations,
-  inventory, orders, and lifecycle consistency.
-- `app/actions` contains the mutation boundary for basket, checkout, admin, and
-  order operations.
-- `components/ui` contains the design-system primitives. Theme values are
-  defined in `app/globals.css` and exposed as semantic Tailwind utilities.
-- Loading feedback uses the shared spinner throughout: buttons keep their
-  original dimensions while submitting, inline activity reserves its space,
-  and route transitions use a consistent labelled loading state.
 
 ### Project structure
 
 ```text
-app/
-  actions/                 Server-side mutations
-  admin/orders/            Admin authentication, orders, and inventory
-  api/products/            Catalogue and suggestion endpoints
-  basket/ checkout/        Purchase journey
-  favourites/ orders/      Session-scoped customer features
-  products/                Catalogue and product detail routes
-components/
-  ui/                      Design-system primitives
-  ProductCard.tsx          Shared catalogue card
-  ProductScroller.tsx      Reusable horizontal collection
-hooks/                     Debouncing and URL filter behaviour
-lib/                       Domain services and persistence
-data/products.json         Offline browsing snapshot
-tests/                     Node server and domain tests
-__tests__/components/      Jest and Testing Library tests
+.github/                       Deployment workflow
+.storybook/                    Story discovery, preview and Storybook mocks
+public/                        Static assets
+src/
+  app/
+    _components/               Storefront shell
+    admin/orders/              Admin route
+    api/products/suggestions/ Catalogue API and suggestions
+    basket/ checkout/          Purchase journey routes
+    favourites/ orders/[id]/  Session-scoped customer routes
+    products/[slug]/           Catalogue and product details
+  components/
+    ui/                        Design system and loading primitives
+  data/                        Offline catalogue snapshot
+  features/
+    admin/                     Actions, controls and authentication
+    basket/                    Basket management, drawer and quote rules
+    checkout/                  Form, actions, fresh supplier feed and discounts
+    favourites/                Favourite controls, saved products and feedback
+    orders/                    Order actions, summaries and status rules
+    products/                  Discovery, search, product UI and recommendations
+    shop/                      Session actions and shared shop provider
+  hooks/                       Shared React hooks
+  lib/
+    database/                  SQLite and Neon Postgres stores
+  types/                       Shared product contracts
+  utils/                       Shared money formatting
+tests/                         Node server and integration tests
 ```
+
+### Ownership and imports
+
+- `src/app` owns URLs, metadata, loading and error boundaries, and composition.
+  The root layout mounts the shop provider and basket drawer. The basket route
+  combines product cards and shop state for its empty-basket recommendations.
+- Features own business-specific components, rules and actions. Tests, stories
+  and styles sit beside the components they cover. As an example,
+  `src/features/products/components/ProductCard.tsx` belongs to products even
+  when another route uses it.
+- Use `@/` for imports across source areas and relative imports for nearby
+  files. Keep dependencies flowing from routes to features and from shared
+  consumers to their underlying utilities. ESLint prevents feature and shared
+  code from importing routes, and keeps shared components, hooks, libraries,
+  types and utilities independent of features.
+- Features can use a specific component, action or utility from another feature
+  where the behaviour is shared. Checkout uses basket quotes and order
+  summaries, and products and favourites use the shop provider. Keep these
+  imports direct and avoid cycles between modules.
+- Shop keeps basket and favourites mutations together because both use the same
+  session cookie, persisted state and mutation sequencing. The database stores
+  are the narrow shared-library exception. They use basket and checkout
+  contracts and order transition rules to keep each operation transactional.
+  Customer cancellation and authorised admin updates share one order transition
+  path. Admin sign-in and stock controls own their actions under `admin`.
+- `src/lib/api.ts` owns cached supplier requests and catalogue fallback.
+  `src/lib/products.ts` normalises the supplier payloads for both browsing and
+  checkout, while `src/types` defines the application-owned product contract.
+  Database modules, admin authentication, and the fresh checkout feed and
+  rules are marked server-only. Client components can call Server Actions
+  through their exported action functions.
+- Design tokens live in `src/app/globals.css`. Tailwind discovers classes in
+  the colocated components and stories. Money formatting uses a single module
+  in `src/utils` with separate functions for supplier prices and integer-pence
+  basket totals.
+
+### Adding a feature
+
+Start with the nearest existing feature. Add components, hooks or actions
+there as needed and colocate their tests and stories. For a new URL, add the
+Next.js route under `src/app` and compose the feature from that route. Put
+cross-feature server scenarios in `tests`. Promote code to a shared directory
+when it has a reusable, feature-independent responsibility.
 
 ## Routes and APIs
 
@@ -245,14 +279,14 @@ persistent state shared by all serverless instances.
 
 MiniStore has two complementary test layers:
 
-- **39 Node tests** cover API normalization and failure handling, catalogue
+- **42 Node tests** cover API normalisation and failure handling, catalogue
   queries, server actions, basket rules, SQLite persistence, checkout security,
   competing stock reservations, order transitions, and admin authorization.
-- **22 Jest and React Testing Library tests** cover shared UI primitives,
+- **31 Jest and React Testing Library tests** cover shared UI primitives,
   accessible form behaviour, pagination, product-card interactions, and the
   admin password experience.
 
-Run the complete 61-test suite and generate frontend coverage:
+Run the complete suite and generate frontend coverage:
 
 ```bash
 npm run test:ci
@@ -269,6 +303,7 @@ Additional commands:
 | `npm run lint` | Run ESLint |
 | `npx tsc --noEmit` | Type-check source and tests |
 | `npm run build` | Create and validate the production build |
+| `npm run build-storybook` | Build the component stories |
 
 Component tests query accessible roles, labels, and visible text and use
 `user-event` for interaction. Domain tests exercise authoritative rules and real
@@ -278,7 +313,7 @@ the separate Node suite is not included in the Jest percentage.
 ## Data, resilience, and security decisions
 
 - Browsing uses a cached DummyJSON feed with one-hour revalidation. Network,
-  HTTP, JSON, and schema failures fall back to `data/products.json`.
+  HTTP, JSON, and schema failures fall back to `src/data/products.json`.
 - Checkout deliberately bypasses that fallback and fetches uncached supplier
   data. An order cannot be approved when current price and stock cannot be
   verified.

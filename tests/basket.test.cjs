@@ -9,13 +9,13 @@ const ts = require('typescript');
 function load(file, imports = {}) {
   const exports = {};
   const code = ts.transpileModule(fs.readFileSync(file, 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText;
-  vm.runInNewContext(code, { exports, require: id => id in imports ? imports[id] : require(id), process, console });
+  vm.runInNewContext(code, { exports, require: id => id === 'server-only' ? {} : id in imports ? imports[id] : require(id), process, console });
   return exports;
 }
-const basket = load('lib/basket.ts');
-const storage = load('lib/shop-store.ts', {
-  './basket': basket,
-  './order-status': load('lib/order-status.ts'),
+const basket = load('src/features/basket/utils/basket.ts');
+const storage = load('src/lib/database/shop-store.ts', {
+  '@/features/basket/utils/basket': basket,
+  '@/features/orders/utils/order-status': load('src/features/orders/utils/order-status.ts'),
   './neon-shop-store': { openNeonShopStore: () => { throw new Error('Neon is not used by SQLite tests'); } },
 });
 const product = { id: 1, title: 'Shirt', category: 'mens-shirts', description: '', image: 'shirt.jpg', price: 19.99 };
@@ -100,13 +100,13 @@ test('server actions issue opaque cookies and calculate authoritative session re
   const related = { ...product, id: 3, title: 'Linen shirt', stock: 5 };
   const unavailable = { ...product, id: 4, stock: 0 };
   const unrelated = { ...product, id: 5, category: 'fragrances' };
-  const actions = load('app/actions/shop.ts', {
+  const actions = load('src/features/shop/actions/shop.ts', {
     'next/headers': { cookies: async () => ({ get: name => jar.has(name) ? { value: jar.get(name) } : undefined, set: (name, value, options) => { jar.set(name, value); cookieOptions.push(options); } }) },
     'next/cache': { revalidatePath() {} },
     '@/lib/api': { api: { getProduct: async id => id === 1 ? product : null, getProducts: async () => [product, related, unavailable, unrelated] } },
-    '@/lib/shop-store': { getShopStore: () => store },
-    '@/lib/basket': basket,
-    '@/lib/recommendations': load('lib/recommendations.ts'),
+    '@/lib/database/shop-store': { getShopStore: () => store },
+    '@/features/basket/utils/basket': basket,
+    '@/features/products/utils/recommendations': load('src/features/products/utils/recommendations.ts'),
   });
   try {
     assert.equal((await actions.getShopSession()).basket.count, 0);

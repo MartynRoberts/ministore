@@ -14,9 +14,35 @@ const eslintConfig = defineConfig([
     ".next/**",
     "out/**",
     "build/**",
+    "coverage/**",
+    "storybook-static/**",
+    "public/mockServiceWorker.js",
     "next-env.d.ts",
   ]),
-  ...storybook.configs["flat/recommended"]
+  ...storybook.configs["flat/recommended"],
+  {
+    files: ["src/{features,components,hooks,lib,types,utils}/**/*.{js,jsx,ts,tsx}"],
+    rules: {
+      "no-restricted-imports": ["error", {
+        patterns: [{
+          group: ["@/app", "@/app/**", "**/app/**"],
+          message: "Compose features in the application layer. Keep route imports inside src/app.",
+        }],
+      }],
+    },
+  },
+  {
+    files: ["src/{components,hooks,lib,types,utils}/**/*.{js,jsx,ts,tsx}"],
+    ignores: ["src/lib/database/**"],
+    rules: {
+      "no-restricted-imports": ["error", {
+        patterns: [{
+          group: ["@/app", "@/app/**", "**/app/**", "@/features", "@/features/**", "**/features/**"],
+          message: "Shared code must be independent of routes and features.",
+        }],
+      }],
+    },
+  },
 ]);
 
 export default eslintConfig;
