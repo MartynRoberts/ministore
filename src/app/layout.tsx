@@ -24,7 +24,6 @@ export const metadata: Metadata = {
   keywords: ["ecommerce demo", "online store", "Next.js portfolio", "Mini Store"],
   authors: [{ name: "Martyn Roberts" }],
   creator: "Martyn Roberts",
-  alternates: { canonical: "/" },
   openGraph: {
     type: "website",
     locale: "en_GB",
