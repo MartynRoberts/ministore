@@ -4,7 +4,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
 const ts = require('typescript');
-const snapshot = JSON.parse(fs.readFileSync('data/products.json', 'utf8').replace(/^\uFEFF/, ''));
+const snapshot = JSON.parse(fs.readFileSync('src/data/products.json', 'utf8').replace(/^\uFEFF/, ''));
 function load(path, imports = {}, fetch) {
   const exports = {};
   const code = ts.transpileModule(fs.readFileSync(path, 'utf8'), {
@@ -13,10 +13,10 @@ function load(path, imports = {}, fetch) {
   vm.runInNewContext(code, { exports, require: (id) => imports[id], fetch, AbortSignal, URLSearchParams, console: { error() {} } });
   return exports;
 }
-const adapter = load('lib/products.ts');
+const adapter = load('src/lib/products.ts');
 const raw = snapshot.products[0];
 function api(fetch) {
-  return load('lib/api.ts', { '@/data/products.json': snapshot, './products': adapter }, fetch).api;
+  return load('src/lib/api.ts', { '@/data/products.json': snapshot, './products': adapter }, fetch).api;
 }
 test('normalises the full snapshot and maps thumbnail to image', () => {
   const products = adapter.normaliseProducts(snapshot);
@@ -82,7 +82,7 @@ test('network, HTTP, JSON and schema failures use the same-provider snapshot', a
 });
 
 
-const catalogue = load('lib/catalogue-query.ts');
+const catalogue = load('src/features/products/utils/catalogue-query.ts');
 const fixture = [
   { id: 1, title: 'Blue shirt', description: 'Cotton', price: 30, category: 'shirts', image: 'a' },
   { id: 2, title: 'Red shirt', description: 'Cotton', price: 20, category: 'shirts', image: 'b' },
@@ -139,7 +139,7 @@ test('catalogue search includes normalised tags and brands', () => {
   assert.deepEqual(ids(catalogue.queryCatalogue(rich, query('search=acme'))), [1]);
 });
 
-const recommendation = load('lib/recommendations.ts');
+const recommendation = load('src/features/products/utils/recommendations.ts');
 test('recommendations prioritise shared tags, then category, brand, availability and rating', () => {
   const source = { ...fixture[0], brand: 'Acme', tags: ['summer', 'cotton'], rating: 4, stock: 5 };
   const candidates = [

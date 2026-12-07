@@ -1,7 +1,7 @@
 import type { Preview } from '@storybook/nextjs-vite'
 import { mswLoader } from 'msw-storybook-addon/csf3'
-import { ShopProvider } from '../app/ShopProvider'
-import '../app/globals.css'
+import { ShopProvider } from '../src/features/shop/providers/ShopProvider'
+import '../src/app/globals.css'
 import { mswHandlers } from './msw-handlers'
 
 const initialSession = {

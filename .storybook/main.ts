@@ -3,8 +3,7 @@ import { resolve } from 'node:path';
 
 const config: StorybookConfig = {
   "stories": [
-    "../components/**/*.stories.@(js|jsx|mjs|ts|tsx)",
-    "../app/**/*.stories.@(js|jsx|mjs|ts|tsx)"
+    "../src/**/*.stories.@(js|jsx|mjs|ts|tsx)"
   ],
   "addons": [
     "@chromatic-com/storybook",
@@ -16,13 +15,13 @@ const config: StorybookConfig = {
   ],
   "framework": "@storybook/nextjs-vite",
   "staticDirs": [
-    "..\\public"
+    "../public"
   ],
   async viteFinal(config) {
     config.resolve ??= {};
     config.resolve.alias = {
       ...config.resolve.alias,
-      '@/app/actions/shop': resolve(import.meta.dirname, 'shop-actions.mock.ts'),
+      '@/features/shop/actions/shop': resolve(import.meta.dirname, 'shop-actions.mock.ts'),
     };
     return config;
   }

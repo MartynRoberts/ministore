@@ -6,20 +6,22 @@ const createJestConfig = nextJest({ dir: "./" });
 const customJestConfig = {
   clearMocks: true,
   collectCoverageFrom: [
-    "app/**/*.{ts,tsx}",
-    "components/**/*.{ts,tsx}",
-    "hooks/**/*.{ts,tsx}",
-    "!app/**/page.tsx",
-    "!app/**/layout.tsx",
+    "src/app/**/*.{ts,tsx}",
+    "src/components/**/*.{ts,tsx}",
+    "src/features/**/*.{ts,tsx}",
+    "src/hooks/**/*.{ts,tsx}",
+    "!src/app/**/page.tsx",
+    "!src/app/**/layout.tsx",
+    "!src/**/*.{test,stories}.{ts,tsx}",
   ],
   coverageDirectory: "coverage",
   coverageProvider: "v8",
   moduleNameMapper: {
-    "^@/(.*)$": "<rootDir>/$1",
+    "^@/(.*)$": "<rootDir>/src/$1",
   },
   setupFilesAfterEnv: ["<rootDir>/jest.setup.cjs"],
   testEnvironment: "jsdom",
-  testMatch: ["<rootDir>/__tests__/**/*.test.{ts,tsx}"],
+  testMatch: ["<rootDir>/src/**/*.test.{ts,tsx}"],
 };
 
 module.exports = createJestConfig(customJestConfig);

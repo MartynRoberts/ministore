@@ -7,15 +7,15 @@ const ts = require('typescript');
 function load(file, imports = {}, globals = {}) {
   const exports = {};
   vm.runInNewContext(ts.transpileModule(fs.readFileSync(file, 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText,
-    { exports, require: id => id in imports ? imports[id] : require(id), process, console, Error, FormData, AbortSignal, ...globals });
+    { exports, require: id => id === 'server-only' ? {} : id in imports ? imports[id] : require(id), process, console, Error, FormData, AbortSignal, ...globals });
   return exports;
 }
-const basket = load('lib/basket.ts');
-const discount = load('lib/discount.ts', { './money': load('lib/money.ts') });
-const checkout = load('lib/checkout.ts', { './basket': basket });
-const storage = load('lib/shop-store.ts', {
-  './basket': basket,
-  './order-status': load('lib/order-status.ts'),
+const basket = load('src/features/basket/utils/basket.ts');
+const discount = load('src/features/checkout/utils/discount.ts', { '@/utils/money': load('src/utils/money.ts') });
+const checkout = load('src/features/checkout/utils/checkout.ts', { '@/features/basket/utils/basket': basket });
+const storage = load('src/lib/database/shop-store.ts', {
+  '@/features/basket/utils/basket': basket,
+  '@/features/orders/utils/order-status': load('src/features/orders/utils/order-status.ts'),
   './neon-shop-store': { openNeonShopStore: () => { throw new Error('Neon is not used by SQLite tests'); } },
 });
 const product = { id: 1, title: 'Shirt', description: '', category: 'mens-shirts', image: 'x', price: 20, stock: 10 };
@@ -35,18 +35,18 @@ function form(payment = 'approve') {
   return form;
 }
 function actions(store, options = {}) {
-  return load('app/actions/checkout.ts', {
+  return load('src/features/checkout/actions/checkout.ts', {
     'next/cache': { revalidatePath() {} },
     'next/navigation': { redirect: path => { throw new Error('REDIRECT:' + path); } },
-    './shop': {
+    '@/features/shop/actions/shop': {
       getCurrentSessionId: async () => options.session ?? 'alice',
       getShopSession: async () => ({ basket: basket.quoteBasket(store.read(options.session ?? 'alice'), [product]) }),
     },
-    '@/lib/shop-store': { getShopStore: () => store },
-    '@/lib/checkout-api': { getCheckoutProducts: options.feed ?? (async () => [product]) },
-    '@/lib/checkout': checkout,
-    '@/lib/basket': basket,
-    '@/lib/discount': discount,
+    '@/lib/database/shop-store': { getShopStore: () => store },
+    '../api/checkout-api': { getCheckoutProducts: options.feed ?? (async () => [product]) },
+    '../utils/checkout': checkout,
+    '@/features/basket/utils/basket': basket,
+    '../utils/discount': discount,
   });
 }
 test('checkout validates combined stock across sizes and rejects empty baskets', () => {
@@ -173,8 +173,8 @@ test('checkout tokens are bound to their session and expire', async () => {
   } finally { store.close(); }
 });
 test('checkout feed explicitly bypasses cache and never falls back on error', async () => {
-  const adapter = load('lib/products.ts');
-  const feed = load('lib/checkout-api.ts', { './products': adapter }, { fetch: async (_url, options) => {
+  const adapter = load('src/lib/products.ts');
+  const feed = load('src/features/checkout/api/checkout-api.ts', { '@/lib/products': adapter }, { fetch: async (_url, options) => {
     assert.equal(options.cache, 'no-store');
     return { ok: false };
   } });
@@ -286,7 +286,7 @@ test('stock is coordinated across database connections and survives restart', ()
 });
 test('admin cookies require the configured secret and reject tampering', async () => {
   const processStub = { env: { MINISTORE_ADMIN_PASSWORD: 'test-admin-password-long-enough' } };
-  const auth = load('lib/admin-auth.ts', { 'next/headers': { cookies: async () => ({ get: () => undefined }) } }, { process: processStub, Buffer });
+  const auth = load('src/features/admin/lib/admin-auth.ts', { 'next/headers': { cookies: async () => ({ get: () => undefined }) } }, { process: processStub, Buffer });
   const token = auth.createAdminToken();
   assert.equal(auth.validAdminToken(token), true);
   assert.equal(auth.validAdminToken(token + 'x'), false);
@@ -297,7 +297,7 @@ test('admin cookies require the configured secret and reject tampering', async (
 });
 test('the configured demo password meets admin password limits', () => {
   const processStub = { env: { MINISTORE_ADMIN_PASSWORD: 'password' } };
-  const auth = load('lib/admin-auth.ts', { 'next/headers': { cookies: async () => ({ get: () => undefined }) } }, { process: processStub, Buffer });
+  const auth = load('src/features/admin/lib/admin-auth.ts', { 'next/headers': { cookies: async () => ({ get: () => undefined }) } }, { process: processStub, Buffer });
   assert.equal(auth.validAdminPasswordLength('password'), true);
   assert.equal(auth.validAdminPasswordLength('short'), false);
   assert.equal(auth.validAdminPasswordLength('x'.repeat(128)), true);
@@ -306,17 +306,25 @@ test('the configured demo password meets admin password limits', () => {
 });
 test('admin mutation refuses unauthenticated callers', async () => {
   let touched = false;
-  const orderActions = load('app/actions/orders.ts', {
+  const imports = {
     'next/headers': { cookies: async () => ({}) },
     'next/navigation': { redirect() {} },
     'next/cache': { revalidatePath() {} },
-    '@/lib/admin-auth': { isAdmin: async () => false },
-    '@/lib/shop-store': { getShopStore: () => { touched = true; throw new Error('unexpected'); } },
-    './shop': { getCurrentSessionId: async () => null },
-    '@/lib/order-status': load('lib/order-status.ts'),
+    '@/lib/database/shop-store': { getShopStore: () => { touched = true; throw new Error('unexpected'); } },
+  };
+  const auth = { isAdmin: async () => false };
+  const orderActions = load('src/features/orders/actions/orders.ts', {
+    ...imports,
+    '@/features/admin/lib/admin-auth': auth,
+    '@/features/shop/actions/shop': { getCurrentSessionId: async () => null },
+    '../utils/order-status': load('src/features/orders/utils/order-status.ts'),
+  });
+  const adminActions = load('src/features/admin/actions/admin.ts', {
+    ...imports,
+    '../lib/admin-auth': auth,
   });
   assert.match((await orderActions.updateOrder({}, new FormData())).error, /sign-in/);
-  assert.match((await orderActions.updateInventory({}, new FormData())).error, /sign-in/);
+  assert.match((await adminActions.updateInventory({}, new FormData())).error, /sign-in/);
   assert.equal(touched, false);
 });
 
